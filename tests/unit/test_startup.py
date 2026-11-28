@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The QEMU l475 start code: fault report, stack guard, null guard and clocks, on the default core, on an ARMv8-M
 one and on an ARMv8.1-M one, and the same probes on the start code of QEMU virt for the Cortex-A7, of QEMU
-mps3-an536 for the Cortex-R52, of QEMU raspi0 for the ARM1176JZF-S and of QEMU versatilepb for the ARM926EJ-S. C
-programs only (startup_probe.c), no Kotlin compile.
+mps3-an536 for the Cortex-R52, of QEMU raspi0 for the ARM1176JZF-S, of QEMU versatilepb for the ARM926EJ-S and,
+built for ARMv4T, on the TI925T of that machine. C programs only (startup_probe.c), no Kotlin compile.
 
 usage: python -m unittest discover tests/unit       (skipped when LLVM, arm-none-eabi-gcc or QEMU is not installed)
 """
@@ -134,6 +134,12 @@ class StartupArm926Test(StartupCortexATest):
     """The start code of QEMU versatilepb (targets/qemu-versatilepb) on its ARM926EJ-S: ARM code of ARMv5, the
     vectors at 0xFFFF0000, which the MMU maps, and the report of the Cortex-A7 without IFSR and IFAR."""
     CPU = 'arm926ej-s'
+
+
+class StartupArm7tdmiTest(StartupCortexATest):
+    """The same start code built for ARMv4T, on QEMU's TI925T in versatilepb, which stands in for the ARM7TDMI:
+    QEMU has no ARM7 core. Its MMU is that of ARMv4, which the start code of ARMv5 uses as it is."""
+    CPU = 'arm7tdmi'
 
 
 if __name__ == '__main__':

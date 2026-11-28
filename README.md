@@ -102,10 +102,10 @@ Limits by design:
   which JetBrains has deprecated, so a later compiler may not offer it.
 - **32-bit ARM, and mostly Cortex-M.** kmicro builds for the cores from the Cortex-M0 to the Cortex-M85, with or
   without an FPU, for one core each of the A and the R profile, the Cortex-A7 and the Cortex-R52, and for two ARM
-  cores from before the Cortex names, the ARM1176JZF-S and the ARM926EJ-S; those four have run on QEMU only
-  (`--cpu`; [the cores and what was checked on each](docs/roadmap.md#targets)). The other Cortex-R and 32-bit
-  Cortex-A cores and the other ARM11, ARM9 and ARM7 cores are not supported. 64-bit ARM is out of reach: kmicro
-  reads the IR of the compiler's 32-bit ARM target.
+  cores from before the Cortex names, the ARM1176JZF-S and the ARM926EJ-S, and for the ARMv4T of the ARM7TDMI;
+  those have run on QEMU only (`--cpu`; [the cores and what was checked on each](docs/roadmap.md#targets)). The
+  other Cortex-R and 32-bit Cortex-A cores and the other ARM11, ARM9 and ARM7 cores are not supported. 64-bit ARM
+  is out of reach: kmicro reads the IR of the compiler's 32-bit ARM target.
 - **One thread.** Interrupts are fine, with the rules in [docs/writing-kotlin.md](docs/writing-kotlin.md). There are
   no threads: `Worker` is not supported.
 - **The standard library only.** kotlinx libraries are untested.

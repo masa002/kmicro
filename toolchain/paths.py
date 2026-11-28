@@ -53,7 +53,7 @@ KOTLIN_NATIVE_VERSION = '2.4.21'          # retarget.py reads this compiler's IR
 # linux_arm32_hfp, compiles for. The xPack GCC has no multilib of ARMv6: it gives this core arm/v5te/hard, ARM code
 # of ARMv5TE with VFPv2 and the hard-float calling convention, which the core runs. The ARM926EJ-S (ARMv5TEJ) has
 # no FPU, and the xPack GCC has no multilib of ARMv5TE without one: it gives this core its default, '.', ARM code
-# of ARMv4T with interworking and soft float.
+# of ARMv4T with interworking and soft float. The ARM7TDMI (ARMv4T) takes the same.
 _SOFT = ['-mfpu=none', '-mfloat-abi=soft']
 _FP_V81 = ['-mfpu=fp-armv8-fullfp16-d16', '-mfloat-abi=hard']
 CORES = {
@@ -99,6 +99,7 @@ CORES = {
     'arm1176jzf-s': ('armv6kz-none-eabihf', ['-mcpu=arm1176jzf-s', '-mfpu=vfpv2', '-mfloat-abi=hard'],
                      'arm/v5te/hard'),
     'arm926ej-s': ('armv5e-none-eabi', ['-mcpu=arm926ej-s', *_SOFT], '.'),
+    'arm7tdmi': ('armv4t-none-eabi', ['-mcpu=arm7tdmi', *_SOFT], '.'),
 }
 DEFAULT_CPU = 'cortex-m4f'
 
