@@ -297,6 +297,7 @@ TESTS = [
     native('natives_gc_tuning', 'TEST_GC_TUNING'),
     native('natives_uuid', 'TEST_UUID'),
     native('natives_uuid_entropy', 'TEST_UUID_ENTROPY', exit=0),
+    native('natives_usleep', 'TEST_USLEEP', exit=0),
     # memory: the heap and the native arena running out, the runtime's tables, the Unicode tables
     memory('oom_catch', 'TEST_TOO_BIG'),
     memory('oom_panic', 'TEST_HEAP_FULL', exit=98),

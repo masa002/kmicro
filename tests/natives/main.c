@@ -10,6 +10,7 @@ void k_canon_eq(void);
 void k_worker(void);
 void k_gc_tuning(void);
 void k_uuid(void);
+void k_usleep(void);
 
 #if defined(TEST_INPUT)                 /* CRLF and LF line ends, UTF-8, an empty line, a last line without '\n' */
 static const char s_input[] = "hello\r\nw\xc3\xb6rld\n\nlast";
@@ -47,6 +48,8 @@ int main(void)
     k_gc_tuning();
 #elif defined(TEST_UUID) || defined(TEST_UUID_ENTROPY)
     k_uuid();
+#elif defined(TEST_USLEEP)
+    k_usleep();
 #endif
     kmicro_puts("main returned\n");
     return 0;

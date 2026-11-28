@@ -1,7 +1,8 @@
 /* Copyright 2010-2024 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Copyright 2026 the kmicro authors (NOTICE).
  * SPDX-License-Identifier: Apache-2.0 */
-/* kotlin.time and kotlin.random natives (Time.cpp of the stock runtime) on hooks the board provides (kmicro.h):
+/* kotlin.time and kotlin.random natives (Time.cpp of the stock runtime), and the usleep and sleep of platform.posix,
+ * on hooks the board provides (kmicro.h):
  *
  *   int64_t kmicro_time_ns(void)       monotonic nanoseconds from any origin: measureTime, TimeSource.Monotonic
  *   int64_t kmicro_wall_time_ns(void)  nanoseconds since 1970-01-01 UTC: Clock.System
@@ -34,3 +35,25 @@ KM_NOTHROW int64_t Kotlin_system_getSteadyTimeNanos(void) { return kmicro_time_n
 KM_NOTHROW int64_t Kotlin_system_getSteadyTimeMicros(void) { return kmicro_time_ns() / 1000; }
 KM_NOTHROW int64_t Kotlin_system_getSteadyTimeMillis(void) { return kmicro_time_ns() / 1000000; }
 KM_NOTHROW int64_t Kotlin_system_getSystemTimeNanos(void) { return kmicro_wall_time_ns(); }
+
+/* usleep and sleep of platform.posix (and of C), which newlib does not have: they wait on the monotonic clock, so a
+ * board without kmicro_time_ns stops with the panic that names it. Interrupts run while they wait. Weak: a board can
+ * wait in a low-power mode instead. */
+static void wait_ns(int64_t ns)
+{
+    int64_t end = kmicro_time_ns() + ns;
+    while (kmicro_time_ns() < end) {
+    }
+}
+
+__attribute__((weak)) int usleep(unsigned int us)
+{
+    wait_ns((int64_t)us * 1000);
+    return 0;
+}
+
+__attribute__((weak)) unsigned int sleep(unsigned int s)
+{
+    wait_ns((int64_t)s * 1000000000);
+    return 0;
+}
