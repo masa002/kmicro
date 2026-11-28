@@ -249,7 +249,11 @@ What a handler must not do:
 
 - **Create an object**, including the runtime's own allocations: `Int.toString()`, string templates and
   concatenation, decoding UTF-8, the stack trace of a new exception. An exception that the standard library throws
-  is a new one: `digitToInt()` of a character that is no digit stops the program with the allocation panic.
+  is a new one: `digitToInt()` of a character that is no digit stops the program with the allocation panic, also
+  when the handler catches it, as in `try { c.digitToInt() } catch (e: IllegalArgumentException) { -1 }`. isr_check
+  does not see a `catch` and leaves that exception out of its report as any other of the standard library (above):
+  such a handler passes the check and stops at the first character that is no digit. Check the input first:
+  `if (c.isDigit()) c.digitToInt() else -1`.
 - **Run a collection**: `GC.collect()` and `kmicro_gc()` stop the program. `GC.schedule()` does nothing inside a
   handler.
 - **Use a file's globals for the first time** (rule 11): that initialises them, which allocates, and stops the

@@ -35,7 +35,9 @@ that a function of the standard library creates in its own body (digitToInt() of
 nativeHeap's allocation when the native-memory arena is full): what a function does when it can do nothing more
 than throw as the standard library does is left out. That is read from the branches of the machine code, so it holds
 for a library function the link has inlined, and the standard library throws through a function of its own
-(kmicro_library_throw, toolchain/retarget.py): a `throw` in the program's own code allocates and is reported.
+(kmicro_library_throw, toolchain/retarget.py): a `throw` in the program's own code allocates and is reported. A
+`catch` is not seen: a library exception that the function catches itself is left out too, though the function goes
+on, and a handler still creates it (docs/writing-kotlin.md).
 Indirect calls (function pointers, virtual calls) cannot be followed here and are counted per handler: a handler
 that has one is not proven clean. --callback names the functions such a call reaches.
 
