@@ -297,7 +297,11 @@ Allocations hide in these places:
     need, those of them the linked program uses: conversions between pointers and addresses and `nativeHeap` (with
     the variable types of cinterop and of the `--def` files), a range check on an unsigned value (`x in 10u..20u`),
     `Random` and `Duration`. Every other object of the standard library is created by its first use, as
-    `Char.category` or a collection's companion: the main code has to be the first to use it.
+    `Char.category` or a collection's companion: the main code has to be the first to use it. The initialiser
+    allocates on the Kotlin heap and takes no native memory. In a program that uses `Random` it also calls the
+    board's seed hook, `kmicro_random_seed()`, because creating `Random.Default` takes its seed: call the initialiser
+    after the board code that the hook needs, such as the clock of a hardware random number generator
+    ([porting.md](porting.md#the-board-contract)).
 
 ## Speed
 

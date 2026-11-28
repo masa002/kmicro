@@ -72,9 +72,12 @@ def function(name, *lines):
 LIBRARY_IR = (
     function('drv#poll(){}', init('drv$C:/src/drv.kt', 'drv.$init_global$drv.kt#internal'),
              '  call void @"kfun:kotlinx.cinterop.IntVarOf#<get-$companion>#static(){}"()\n',
-             '  %1 = call ptr @AllocInstance(ptr @"kclass:kotlin.ranges.UIntRange", ptr null)\n')
+             '  %1 = call ptr @AllocInstance(ptr @"kclass:kotlin.ranges.UIntRange", ptr null)\n',
+             '  call void @"kfun:kotlinx.cinterop#<get-cstr>@kotlin.String(){}"()\n')
     + function('kotlinx.cinterop.IntVarOf#<get-$companion>#static(){}',
                init('kotlinx.cinterop.IntVarOf', 'kotlinx.cinterop.IntVarOf.$init_global#internal'))
+    + function('kotlinx.cinterop#<get-cstr>@kotlin.String(){}',
+               init('kotlinx.cinterop.EmptyCString', 'kotlinx.cinterop.EmptyCString.$init_global#internal'))
     + '@"kclass:kotlin.ranges.UIntRange" = constant { ptr, [1 x ptr] } { ptr null, [1 x ptr] '
       '[ptr @"kfun:kotlin.ranges.UIntRange#contains(){}"] }\n'
     + function('kotlin.ranges.UIntRange#contains(){}',
@@ -165,6 +168,12 @@ class InitAll(unittest.TestCase):
         self.assertLess(body.index('own:'), body.index('  call void @CallInitGlobalPossiblyLock('
                                                        'ptr @"state_global$drv$C:/src/drv.kt", '
                                                        'ptr @"kfun:drv.$init_global$drv.kt#internal")'))
+
+    def test_native_memory_is_left_to_its_first_use(self):
+        # EmptyCString, the C string of "", takes a block of native memory when it is created: kt_init_all() leaves
+        # it to `"".cstr`, which a handler does not use
+        self.assertIn('@"state_global$kotlinx.cinterop.EmptyCString"', LIBRARY_IR)
+        self.assertNotIn('EmptyCString', '\n'.join(kn.add_init_all(LIBRARY_IR, 'drv')))
 
     def test_objects_of_the_cinterop_packages(self):
         # the companion of a C struct, when the .def file's package is given

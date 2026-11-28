@@ -7,6 +7,7 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.cstr
 import kotlinx.cinterop.free
 import kotlinx.cinterop.get
 import kotlinx.cinterop.nativeHeap
@@ -39,3 +40,8 @@ fun libraryInHandler(address: Int, n: Int): Int {
     if ((n.milliseconds < 3.milliseconds) == (n < 3)) ok += 1
     return ok
 }
+
+// The bytes of the C string of n letters, the terminating zero included. That of "" is the object EmptyCString, which
+// takes a block of native memory when it is created: kt_init_all() leaves it to this first use, which is not a
+// handler's (cstr creates Kotlin objects).
+fun cstrSize(n: Int): Int = "x".repeat(n).cstr.size

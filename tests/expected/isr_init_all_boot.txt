@@ -1,0 +1,1 @@
+seed hook calls: 0 before kt_init_all, 1 after it, 1 after the handler used Random; native memory after kt_init_all: all free; handler checks 25 of 25; "".cstr is 1 byte  OK
