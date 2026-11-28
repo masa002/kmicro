@@ -428,7 +428,9 @@ static void put_indent(int depth)
  * stackTraceToString() give one entry for each of them and nothing else. The report says that frames are missing.
  * Not how many: the walk would have to go on to the end of the stack for every exception that is created, about
  * 1900 instructions for each frame on a Cortex-M4, while the frame after the last one kept is reached anyway. */
-#define KM_TRACE_MAX 12
+#ifndef KM_TRACE_MAX
+#define KM_TRACE_MAX 12                              /* frames a stack trace keeps (-D KM_TRACE_MAX=...) */
+#endif
 
 static inline uint32_t trace_frames(const ObjHeader *trace)
 {
@@ -473,7 +475,9 @@ KM_REPORT static void put_frames(const ObjHeader *trace, const ObjHeader *top, i
  * exceptions it suppressed with their own causes. Written in C, it links none of the stdlib's printing code (about
  * 30 KB) and needs no heap unless a class has its own toString(), so it also works inside an interrupt handler and,
  * for the standard exceptions, on a full heap. */
-#define KM_REPORT_MAX 16                             /* exceptions one report prints */
+#ifndef KM_REPORT_MAX
+#define KM_REPORT_MAX 16                             /* exceptions one report prints (-D KM_REPORT_MAX=...) */
+#endif
 
 typedef struct {
     const ObjHeader *seen[KM_REPORT_MAX];            /* printed so far: one that comes up again is only named */

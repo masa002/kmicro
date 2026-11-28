@@ -1,0 +1,11 @@
+Uncaught Kotlin exception: kotlin.RuntimeException: boot failed
+    at 0x{X}
+    ... more frames left out (KM_TRACE_MAX is 1)
+    Suppressed: kotlin.IllegalArgumentException: first suppressed
+        at 0x{X}
+        ... more frames left out (KM_TRACE_MAX is 1)
+    Caused by: kotlin.ArithmeticException: its cause
+        at 0x{X}
+        ... more frames left out (KM_TRACE_MAX is 1)
+    Suppressed: ... more exceptions left out (KM_REPORT_MAX is 3)
+kmicro panic: uncaught Kotlin exception
