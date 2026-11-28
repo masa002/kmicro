@@ -121,10 +121,14 @@ class IsrCheck(unittest.TestCase):
     def test_throw_paths_are_not_followed(self):
         lines, bad, _ = self.run_check(0x080002c0)
         self.assertEqual(bad, 0, lines)
-        helper = 'kfun:kotlin.native.internal#ThrowNoWhenBranchMatchedException(){}kotlin.Nothing'
-        funcs = FUNCS + [(0x08000400, 'kfun:irq#pick(){}', [helper]), (0x08000440, helper, ['AllocInstance'])]
-        lines, bad, _ = self.run_check(0x08000400, funcs)
-        self.assertEqual(bad, 0, lines)
+        # a helper of the standard library, and the function that throws for an initializer that failed: Kotlin/Native
+        # 2.5 calls StaticInitializationFailure there (2.4: ThrowFileFailedToInitializeException), which builds the
+        # message with the class's name
+        for helper in ('kfun:kotlin.native.internal#ThrowNoWhenBranchMatchedException(){}kotlin.Nothing',
+                       'StaticInitializationFailure'):
+            funcs = FUNCS + [(0x08000400, 'kfun:irq#pick(){}', [helper]), (0x08000440, helper, ['AllocInstance'])]
+            lines, bad, _ = self.run_check(0x08000400, funcs)
+            self.assertEqual(bad, 0, (helper, lines))
 
     def throwing(self, code, more=()):
         """isr_check on a handler kfun:irq#digit(){} with these instructions (listing()), beside FUNCS and the

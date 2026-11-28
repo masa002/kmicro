@@ -78,10 +78,12 @@ def lazy(name):
 
 def throw_helper(name):
     """The functions that exist only to throw: the runtime's C functions (ThrowException, ThrowNullPointerException)
-    and the standard library's own helpers (kfun:kotlin.native.internal#ThrowNoWhenBranchMatchedException). A user
-    function such as sendOrThrow is followed like any other."""
-    return name.startswith('Throw') or (name.startswith(('kfun:kotlin.', 'kfun:kotlin#')) and
-                                        name.split('#')[-1].startswith('Throw'))
+    and the standard library's own helpers (kfun:kotlin.native.internal#ThrowNoWhenBranchMatchedException), among
+    them StaticInitializationFailure, which Kotlin/Native 2.5 calls in the place of
+    ThrowFileFailedToInitializeException when a file's or a class's initializer has failed. A user function such as
+    sendOrThrow is followed like any other."""
+    return name.startswith('Throw') or name == 'StaticInitializationFailure' or (
+        name.startswith(('kfun:kotlin.', 'kfun:kotlin#')) and name.split('#')[-1].startswith('Throw'))
 
 
 # The standard library's own `throw`: toolchain/retarget.py makes every function of the standard library throw through
