@@ -88,13 +88,17 @@ class IsrCheck(unittest.TestCase):
             self.run_check(0x08000200, callbacks=['kfun:irq#nope(){}'])
 
     def test_first_use_of_globals_is_listed_and_not_followed(self):
-        # the function the compiled code calls for it: the first with Kotlin/Native 2.4, the second with 2.5
-        for first_use in ('CallInitGlobalPossiblyLock', 'kmicro_init_global'):
+        # the functions the compiled code calls for it, for ordinary globals and for @ThreadLocal ones: the first two
+        # with Kotlin/Native 2.4, the other two with 2.5. Each runs the initializer through a pointer
+        for first_use in ('CallInitGlobalPossiblyLock', 'CallInitThreadLocal', 'kmicro_init_global',
+                          'kmicro_init_thread_local'):
             funcs = FUNCS + [(0x08000400, 'kfun:irq#count(){}', [first_use]),
                              (0x08000440, first_use, ['AllocInstance'])]
-            lines, bad, _ = self.run_check(0x08000400, funcs)
-            self.assertEqual(bad, 0, lines)
-            self.assertIn(f'LAZY   kfun:irq#count(){{}}: kfun:irq#count(){{}} -> {first_use}', lines)
+            text = disassembly(funcs).replace(f'<{first_use}>:\n', f'<{first_use}>:\n 8000440:\tblx\tr2\n')
+            lines, bad, _ = isr_check.analyse(text, vector_table(table(0x08000400)))
+            self.assertEqual(lines, [f'LAZY   kfun:irq#count(){{}}: kfun:irq#count(){{}} -> {first_use}',
+                                     '2 interrupt handler(s) checked: no path to an allocation'], first_use)
+            self.assertEqual(bad, 0)
 
     def test_throw_paths_are_not_followed(self):
         lines, bad, _ = self.run_check(0x080002c0)
