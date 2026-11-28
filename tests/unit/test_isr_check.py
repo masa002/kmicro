@@ -135,10 +135,13 @@ class IsrCheck(unittest.TestCase):
         return isr_check.analyse(text, vector_table(table(0x08000400)))
 
     def test_the_exception_a_library_function_creates_itself_is_not_followed(self):
-        # digitToInt() inlined into the handler: the exception, its message and its constructor, then the throw
+        # digitToInt() inlined into the handler: the exception, its message and its constructor, then the throw. The
+        # call through a register on the way is counted: a build for size makes the message so, but such a call
+        # could go anywhere
         throw = ['bl\t<AllocInstance>', 'blx\tr3', f'bl\t<{IAE}>', 'bl\t<kmicro_library_throw>']
         lines, bad, _ = self.throwing(['push\t{r7, lr}', 'cmp\tr0, #9', 'bhi.n\t@4', 'pop\t{r7, pc}', *throw])
-        self.assertEqual(lines, ['2 interrupt handler(s) checked: no path to an allocation'])
+        self.assertEqual(lines, ['note   kfun:irq#digit(){}: 1 indirect call site(s) not followed: not proven clean',
+                                 '2 interrupt handler(s) checked: no path to an allocation'])
         # also with a branch and a throw helper on the way, and when the throw is a tail call
         last = 'bl\t<kmicro_library_throw>'
         for code in (['bl\t<AllocInstance>', 'cbz\tr0, @3', 'bl\t<ThrowIndexOutOfBounds>', last],
@@ -186,6 +189,45 @@ class IsrCheck(unittest.TestCase):
         text = disassembly(funcs) + listing(0x08000400, 'kfun:irq#digit(){}', code, funcs)
         lines, _, _ = isr_check.analyse(text, vector_table(table(0x08000200)), boxing=True)    # not a handler here
         self.assertIn(f'BOX    kfun:irq#digit(){{}} -> {box}', lines)
+
+    def before_a_library_throw(self, call):
+        """A handler that calls a function that never returns, its argument boxed, when the character is a 4, and
+        whose next instructions are the throw of digitToInt(): LLVM puts the cold blocks one after the other."""
+        box = 'kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any'
+        return ['push\t{r7, lr}', 'cmp\tr0, #4', 'beq.n\t@6', 'cmp\tr0, #9', 'bhi.n\t@8', 'pop\t{r7, pc}',
+                f'bl\t<{box}>', call, 'bl\t<AllocInstance>', f'bl\t<{IAE}>', 'bl\t<kmicro_library_throw>']
+
+    def test_a_call_of_the_program_before_a_library_throw_is_followed(self):
+        # the call does not go on into the throw: what the program's function does is reported, here its own
+        # exception, also when the function is in no package or is C behind a cinterop bridge; the box of its
+        # argument is reported, and the exception of digitToInt() is still left out
+        for fail in ('kfun:irq#fail(kotlin.Any){}kotlin.Nothing', 'kfun:#fail(kotlin.Any){}kotlin.Nothing',
+                     '_1d9a2c_3_knbridge4'):
+            lines, bad, _ = self.throwing(self.before_a_library_throw(f'bl\t<{fail}>'),
+                                          [(0x08000500, fail, ['AllocInstance', 'ThrowException'])])
+            self.assertIn(f'ALLOC  kfun:irq#digit(){{}}: kfun:irq#digit(){{}} -> {fail} -> AllocInstance', lines)
+            self.assertIn('BOX    kfun:irq#digit(){}: kfun:irq#digit(){} -> kfun:kotlin#<Int-box>(kotlin.Int){}'
+                          'kotlin.Any', lines)
+            self.assertFalse(any(IAE in line for line in lines), (fail, lines))
+            self.assertEqual(bad, 2, (fail, lines))
+
+    def test_a_call_through_a_pointer_before_a_library_throw_is_counted(self):
+        # the same place, the function called through a pointer (a lambda that returns Nothing): it is counted with
+        # the handler's indirect calls
+        lines, bad, _ = self.throwing(self.before_a_library_throw('blx\tr3'))
+        self.assertIn('note   kfun:irq#digit(){}: 1 indirect call site(s) not followed: not proven clean', lines)
+        self.assertFalse(any(IAE in line for line in lines), lines)
+
+    def test_the_program_s_own_code(self):
+        for name in ('kfun:app#fail(kotlin.Int){}kotlin.Nothing', 'kfun:#main(){}', 'kfun:app.Port#<init>(){}',
+                     'kfun:platform.posix#write(kotlin.Int;kotlinx.cinterop.CValuesRef<*>?;kotlin.ULong){}kotlin.Long',
+                     'kfun:kotlinx.coroutines#delay(kotlin.Long){}', '_1d9a2c_3_knbridge4', '_drv_kncfun12'):
+            self.assertTrue(isr_check.own_code(name), name)
+        for name in ('kfun:kotlin.text.StringBuilder#<init>(){}', IAE, 'kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any',
+                     'kfun:kotlinx.cinterop#toKString@kotlinx.cinterop.CPointer<kotlinx.cinterop.ByteVar>(){}'
+                     'kotlin.String', 'AllocInstance', 'kmicro_library_throw', 'ThrowException', 'memcpy',
+                     'kfun_like_c', 'knbridge4'):
+            self.assertFalse(isr_check.own_code(name), name)
 
     def test_a_user_function_named_like_a_throw_helper_is_followed(self):
         for name in ('kfun:irq#sendOrThrow(kotlin.Int){}kotlin.Int', 'kfun:irq#ThrowAway(){}',
