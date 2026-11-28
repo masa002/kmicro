@@ -3,7 +3,7 @@
 What changed in each release of kmicro. [docs/roadmap.md](docs/roadmap.md#releases-and-versions) says how versions
 are numbered. The open problems are the [issues](https://github.com/masa002/kmicro/issues).
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-28)
 
 kmicro builds for the ARMv8.1-M cores (Cortex-M55 and M85) and, for the first time, for cores outside the M
 profile: Cortex-A and Cortex-R cores, and ARM cores from before the Cortex names, the ARM1176JZF-S, the ARM926EJ-S
@@ -168,7 +168,10 @@ supported compiler is still Kotlin/Native 2.4.21.
   (#312).
 - **Documentation:** the allocations that hide in a handler: `ULong` equality and `x++` at the end of a `when`
   branch (#317), the open-ended range of an unsigned type, a range passed to a function, `maxOf` on two `Duration`s
-  and an enum that a C function returns (#354); Regex and a fragmented heap, with a collection as the remedy
+  and an enum that a C function returns (#354); the sample outputs, the sizes and the table of cores in the
+  documents are measured again (#384): a program that uses `Regex` is about 325 KB of flash without `--size`
+  (it was 369 KB), three small patterns now run on the default 16 KB heap, and the selftest of a Cortex-M core
+  is 8 to 11 KB smaller; Regex and a fragmented heap, with a collection as the remedy
   (#316); the number of tests that run on `mps2-an386` (#260).
 
 ### New in the tools
@@ -198,7 +201,9 @@ passed 103 of its 105 tests; the two that failed, `isr_init_all_library` and `is
 with the first-use panic of a handler. With #377 and #382 six handler tests (`isr_init_all`,
 `isr_init_all_library`, `isr_init_all_library_size`, `isr_init_all_structs`, `isr_init_all_boot` and `isr_chars`)
 pass with their checks with 2.5.0-RC, run by hand on the default core, cortex-m0plus and cortex-m33.
-PLACEHOLDER: the result of the final CI run with 2.5.0-RC2 goes here.
+In the run of CI started by hand on main with the code of this release (run 46136551431, at d513655), the
+job for the newest Kotlin release, 2.5.0-RC2, passed: run_all 110 passed and 1 skipped, as with 2.4.21
+(`qbuild_hvc`, which runs on `mps3-an536` only), and the 309 tool tests.
 [docs/roadmap.md](docs/roadmap.md#kotlin-25) lists what the change to 2.5 still needs (#313), and
 [a note](docs/research/R_arm32_target.md) says where the compiler's 32-bit ARM target stands (#256).
 
