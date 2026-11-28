@@ -205,20 +205,46 @@ def cinterop(def_file, out_base, include_dirs=(), deps=(), force=False):
     return klib
 
 
+def _unescape(text):
+    """The escapes of a Java properties file: \\t \\n \\r \\f, \\uXXXX, and a backslash before any other character."""
+    return re.sub(r'\\(u[0-9a-fA-F]{4}|.)', lambda m: chr(int(m.group(1)[1:], 16)) if len(m.group(1)) == 5 else
+                  {'t': '\t', 'n': '\n', 'r': '\r', 'f': '\f'}.get(m.group(1), m.group(1)), text)
+
+
+def def_properties(def_file):
+    """The keys of a .def file up to its line `---`, read as cinterop reads them, as a Java properties file: between
+    a key and its value stand `=`, `:` or blanks; a line that ends in an odd number of backslashes goes on in the next
+    one, whose leading blanks are dropped; a line that starts with `#` or `!` is a comment; of two lines of one key,
+    the last counts. Returns ({key: value}, the C text after the line `---`)."""
+    head, _, tail = Path(def_file).read_text(encoding='utf-8', errors='replace').partition('\n---')
+    props, line, more = {}, '', False
+    for natural in [*head.splitlines(), '']:
+        part = natural.lstrip(' \t\f')
+        if not more and (not part or part[0] in '#!'):
+            continue
+        more = (len(part) - len(part.rstrip('\\'))) % 2 == 1
+        line += part[:-1] if more else part
+        if not more:
+            m = re.match(r'((?:[^\\=: \t\f]|\\.)*)[ \t\f]*[=:]?[ \t\f]*(.*)', line)
+            props[_unescape(m.group(1))] = _unescape(m.group(2))
+            line = ''
+    return props, tail.partition('\n')[2]
+
+
 def def_headers(def_file, include_dirs=()):
     """The files a .def depends on, as clang lists them (-M): the headers its `headers` lines name, the C text after
     `---`, and every file these include, in any folder and at any depth. clang searches the .def's folder,
     include_dirs and the folders of the .def's `compilerOpts`, as cinterop does. The lines `headers.linux`,
-    `headers.arm32` and `headers.linux_arm32_hfp` count too (cinterop reads them for the target), and the same forms
-    of `compilerOpts`. A header that is not found is left out: cinterop reports it."""
+    `headers.arm32` and `headers.linux_arm32_hfp` count too (cinterop adds them for the target), and the same forms
+    of `compilerOpts`; the file is read as cinterop reads it (def_properties). A header that is not found is left
+    out: cinterop reports it."""
     def_file = Path(def_file)
-    head, _, tail = def_file.read_text(encoding='utf-8', errors='replace').partition('\n---')
-    head = re.sub(r'\\\n', ' ', head)
+    props, tail = def_properties(def_file)
 
     def values(name):
-        return [v for m in re.finditer(rf'^{name}(?:\.(?:linux_arm32_hfp|linux|arm32))?\s*=(.*)$', head, re.M)
-                for v in m.group(1).split()]
-    src = ''.join(f'#include <{h}>\n' for h in values('headers')) + tail.partition('\n')[2]
+        return [v for key in (name, *(f'{name}.{s}' for s in ('linux_arm32_hfp', 'arm32', 'linux')))
+                for v in props.get(key, '').split()]
+    src = ''.join(f'#include <{h}>\n' for h in values('headers')) + tail
     r = subprocess.run([str(a) for a in [paths.clang(), *paths.target_flags(), '-isystem', paths.newlib_include(),
                                          *(x for d in [def_file.parent, *include_dirs] for x in ('-I', d)),
                                          *values('compilerOpts'), '-x', 'c', '-M', '-MG', '-MV', '-MT', 'x', '-']],

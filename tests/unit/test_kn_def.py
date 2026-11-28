@@ -1,7 +1,7 @@
 # Copyright 2026 the kmicro authors (NOTICE).
 # SPDX-License-Identifier: Apache-2.0
 """toolchain/kn.py def_headers(): the files whose change re-runs cinterop for kbuild --def, listed by clang (skipped
-without the LLVM that Kotlin/Native downloads).
+without the LLVM that Kotlin/Native downloads), and def_properties(): the keys of a .def file as cinterop reads them.
 
 python -m unittest discover -s tests/unit
 """
@@ -29,8 +29,48 @@ FILES = {'api.h': '#include <stdint.h>\n#include "regs/version.h"\n#include "gon
                     'package = c\n---\n#include "tail.h"\nstatic int x;\n'}
 
 
+class DefProperties(unittest.TestCase):
+    def test_java_properties(self):
+        # cinterop reads a .def file as Java properties: these lines are what Properties.load makes of them
+        text = ('headers = a.h\n'
+                'headerFilter: a.h\n'
+                'package c\n'
+                '  compilerOpts\t=\t-DX \\\n'
+                '      -DY\n'
+                '# headers = comment.h\n'
+                '! linkerOpts = -lcomment\n'
+                'excludedFunctions = f\\\\\n'      # an even number of backslashes: the line ends there
+                'strictEnums = mode\n'
+                'noStringConversion\n'
+                'headers = b.h\n'                  # the last line of a key counts
+                'linkerOpts = -L\\\n'              # a backslash at the end of the file
+                '---\n'
+                'headers = c.h\n')
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'x.def').write_text(text, encoding='utf-8', newline='\n')
+            props, tail = kn.def_properties(Path(d) / 'x.def')
+        self.assertEqual(props, {'headers': 'b.h', 'headerFilter': 'a.h', 'package': 'c', 'compilerOpts': '-DX -DY',
+                                 'excludedFunctions': 'f\\', 'strictEnums': 'mode', 'noStringConversion': '',
+                                 'linkerOpts': '-L'})
+        self.assertEqual(tail, 'headers = c.h\n')
+
+
 @unittest.skipUnless(HAVE_CLANG, 'no clang (the LLVM of Kotlin/Native)')
 class DefHeaders(unittest.TestCase):
+    def test_key_and_value_separators(self):
+        # `headers` and `compilerOpts` with `=`, `:` or a blank between the key and the value, as cinterop reads them
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 'inc').mkdir()
+            (d / 'drv.h').write_text('\n')
+            (d / 'inc/board.h').write_text('\n')
+            inc = (d / 'inc').as_posix()
+            for sep in (' = ', '=', ': ', ':', ' ', '\t'):
+                with self.subTest(sep=sep):
+                    (d / 'x.def').write_text(f'headers{sep}drv.h board.h\ncompilerOpts{sep}-I{inc}\n')
+                    got = sorted(p.resolve().relative_to(d.resolve()).as_posix() for p in kn.def_headers(d / 'x.def'))
+                    self.assertEqual(got, ['drv.h', 'inc/board.h'])
+
     def test_every_header_clang_reads(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
