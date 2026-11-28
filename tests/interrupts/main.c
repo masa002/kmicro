@@ -51,6 +51,9 @@ void TICK_HANDLER(void)
 #elif defined(TEST_ATOMICS)
     if (s_ticks <= 5) s_handled += atomics_in_handler(s_ticks);
     if (s_ticks == 5) s_done = 1;
+#elif defined(TEST_STRUCTS)
+    if (s_ticks <= 5) s_handled += structs_in_handler(s_ticks);
+    if (s_ticks == 5) s_done = 1;
 #elif defined(TEST_CHARS)
     if (s_ticks <= 64) s_handled += classify(s_ticks);
     if (s_ticks == 64) s_done = 1;
@@ -187,6 +190,18 @@ int main(void)
     kmicro_put_int((int32_t)(b.alloc_count - a.alloc_count));
     kmicro_puts("\n");
     return s_handled == 25 && b.alloc_count == a.alloc_count ? 0 : 1;
+#elif defined(TEST_STRUCTS)
+    kt_init_all();                      /* with the companions of the struct types of the .def files */
+    kmicro_stats(&a);
+    tick_start(RVR);
+    wait_for_handler();
+    kmicro_stats(&b);
+    kmicro_puts("struct types of two .def files first used in a handler: ");
+    kmicro_put_int(s_handled);
+    kmicro_puts(" of 10 checks; allocations after kt_init_all: ");
+    kmicro_put_int((int32_t)(b.alloc_count - a.alloc_count));
+    kmicro_puts("\n");
+    return s_handled == 10 && b.alloc_count == a.alloc_count ? 0 : 1;
 #elif defined(TEST_CHARS)
     (void)a;
     (void)b;

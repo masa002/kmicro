@@ -157,7 +157,9 @@ SELFTEST = Kotlin('selftest', ['examples/selftest/selftest.kt'], SELFTEST_API)
 IRQ = Kotlin('irq', ['examples/irq'], dict(defs=['support/hw.def'], c_api=['examples/irq/irq.h'], package='irq',
                                            init_all='kt_init_all'))
 INTERRUPTS = Kotlin('interrupts', ['tests/interrupts'], dict(c_api=['tests/interrupts/isr.h'], package='isr',
-                                                             init_all='kt_init_all'))
+                                                             init_all='kt_init_all',
+                                                             defs=['tests/interrupts/uart.driver.def',
+                                                                   'tests/interrupts/timer.def']))
 WINDOW = Kotlin('interrupt_window', ['tests/interrupt_window'], dict(defs=['support/hw.def']))
 NATIVES = Kotlin('natives', ['tests/natives/natives.kt'])
 MEMORY = Kotlin('memory', ['tests/memory/memory.kt', 'tests/memory/globals.kt'])
@@ -270,6 +272,7 @@ TESTS = [
     # (with --size the backend merges small globals, which must not happen to the states the table is tied to)
     Test('isr_init_all_library_size', Kotlin('interrupts', INTERRUPTS.srcs, dict(INTERRUPTS.opts, size=True)),
          ['tests/interrupts/main.c'], exit=0, case={'TEST_LIBRARY': 1}, tick=True, checks=[NO_ALLOC]),
+    isr('isr_init_all_structs', 'TEST_STRUCTS', exit=0, checks=[NO_ALLOC]),
     isr('isr_throw', 'TEST_THROW', exit=0, checks=[NO_ALLOC]),
     isr('isr_throw_new', 'TEST_THROW_NEW', checks=[Check('isr_check', ['tools/isr_check.py', '{elf}'], exit=1)]),
     isr('isr_chars', 'TEST_CHARS', exit=0, checks=[NO_ALLOC]),

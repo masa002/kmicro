@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -583,11 +584,13 @@ LIBRARY_GLOBALS = ('kotlin.native.internal.NativePtr', 'kotlinx.cinterop.', 'kot
 INIT_TABLE = 'km_init'                         # the section of the table; a C name, so the linker defines its ends
 
 
-def def_package(def_file):
-    """The Kotlin package cinterop gives the declarations of a .def file: its `package =` line, else its name."""
-    m = re.search(r'^\s*package\s*=\s*([\w.]+)\s*$', Path(def_file).read_text(encoding='utf-8', errors='replace'),
-                  re.M)
-    return m.group(1) if m else Path(def_file).stem
+def klib_package(klib):
+    """The Kotlin package of the declarations in a klib that cinterop made, from the klib's manifest. cinterop reads a
+    .def file as Java properties, so `package: hw.board` and `package hw.board` name the package too and the last such
+    line counts; without one it reads the file's name backwards: uart.driver.def gives driver.uart."""
+    with zipfile.ZipFile(klib) as z:
+        m = re.search(r'^package=(\S+)', z.read('default/manifest').decode('utf-8', 'replace'), re.M)
+    return m.group(1) if m else None
 
 
 def library_globals(ll_text, packages=()):
@@ -766,8 +769,9 @@ def build(srcs, out, libs=(), deps=(), c_api=(), package=None, init_all=None, si
     out = Path(out)
     if hot and not size:
         sys.exit('kmicro: hot (--hot) needs size (--size)')
-    libs = [*libs, *(cinterop(d, klib_base(d, out, defs), [Path(d).parent, *include_dirs],
-                              def_headers(d, include_dirs), force) for d in defs)]
+    def_libs = [cinterop(d, klib_base(d, out, defs), [Path(d).parent, *include_dirs], def_headers(d, include_dirs),
+                         force) for d in defs]
+    libs = [*libs, *def_libs]
     extra = [*(x for lib in libs for x in ('-l', Path(os.path.abspath(lib)).as_posix())), *kotlinc_args]
     for w in compile_ir(srcs, out, extra, [*libs, *deps], force):
         print(w, file=sys.stderr)             # (stdout is kbuild's list of objects)
@@ -785,7 +789,7 @@ def build(srcs, out, libs=(), deps=(), c_api=(), package=None, init_all=None, si
             sys.exit(f'kmicro: no Kotlin function in package {package or "<root>"} for: '
                      + ', '.join(f'{c} (expected {camel(c)})' for c in missing))
         if init_all:
-            lines += add_init_all(text, package, init_all, [def_package(d) for d in defs])
+            lines += add_init_all(text, package, init_all, [p for p in map(klib_package, def_libs) if p])
     check_stack_arrays(text, stack_array_limit, stack_array_error)
     check_regex(text)
     if main is not False:

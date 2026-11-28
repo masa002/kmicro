@@ -6,6 +6,7 @@ python -m unittest discover -s tests/unit
 """
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'toolchain'))
@@ -184,13 +185,19 @@ class InitAll(unittest.TestCase):
                       ''.join(lines))
         self.assertIn('  call void @kmicro_init_global(ptr %state, ptr %init, ptr %class)', lines)
 
-    def test_def_package(self):
+    def test_klib_package(self):
+        # the package is the one in the klib's manifest, which cinterop writes in this shape: for uart.driver.def
+        # without a package line it is driver.uart (the name backwards), for `package: hw.board` it is hw.board
         d = Path(__file__).resolve().parents[2] / 'build/unit/init_all'
         d.mkdir(parents=True, exist_ok=True)
-        (d / 'board.def').write_text('headers = board.h\npackage = hw.board\n', encoding='utf-8')
-        (d / 'plain.def').write_text('headers = plain.h\n', encoding='utf-8')
-        self.assertEqual(kn.def_package(d / 'board.def'), 'hw.board')
-        self.assertEqual(kn.def_package(d / 'plain.def'), 'plain')
+        for name, package in (('uart.driver', 'driver.uart'), ('board', 'hw.board')):
+            with zipfile.ZipFile(d / f'{name}.klib', 'w') as z:
+                z.writestr('default/manifest', f'interop=true\nnative_targets=linux_arm32_hfp\npackage={package}\n'
+                           f'unique_name={name.replace(".", "_")}_def\n')
+            self.assertEqual(kn.klib_package(d / f'{name}.klib'), package)
+        with zipfile.ZipFile(d / 'stdlib.klib', 'w') as z:
+            z.writestr('default/manifest', 'unique_name=stdlib\n')
+        self.assertIsNone(kn.klib_package(d / 'stdlib.klib'))
 
     def test_function_shape(self):
         lines = kn.add_init_all(IR, 'loop', 'boot_init')
