@@ -28,8 +28,9 @@ TOKEN = re.compile(r'([@%])' + NAME + r'|"[^"]*"')     # a global, local or type
 LINKAGE = re.compile(r'\b(private|internal|linkonce|linkonce_odr|weak|weak_odr|common|available_externally) ')
 EXTERNAL = re.compile(r'@' + NAME + r' = (?:[\w()]+ )*?external ')
 # platform.posix is made for glibc. A function whose glibc form newlib does not have is called through a function of
-# the runtime that takes the place of the C library's (runtime/system.c): newlib's time_t has 64 bits, glibc's 32.
-SHIMS = {'time': 'kmicro_posix_time'}
+# the runtime that takes the place of the C library's (runtime/system.c): newlib's time_t has 64 bits, glibc's 32,
+# in the result of time() and in the timeval of gettimeofday().
+SHIMS = {'time': 'kmicro_posix_time', 'gettimeofday': 'kmicro_posix_gettimeofday'}
 
 
 def top_level(text):

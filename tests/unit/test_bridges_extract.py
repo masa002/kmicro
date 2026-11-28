@@ -191,6 +191,15 @@ define i64 @clock_time_wrapper2(ptr noundef %0) {
 declare i32 @time(ptr noundef) local_unnamed_addr
 '''
 
+GETTIMEOFDAY = '''
+define noundef i32 @platform_posix_gettimeofday_wrapper1011(ptr noundef %0, ptr noundef %1) {
+  %3 = tail call i32 @gettimeofday(ptr noundef %0, ptr noundef %1)
+  ret i32 %3
+}
+
+declare noundef i32 @gettimeofday(ptr noundef captures(none), ptr noundef captures(none)) local_unnamed_addr
+'''
+
 
 class Shims(unittest.TestCase):
     def test_the_posix_time_calls_the_runtime(self):
@@ -202,6 +211,13 @@ class Shims(unittest.TestCase):
     def test_a_module_without_the_posix_wrapper_stays(self):
         text = TIME.replace('platform_posix_time_wrapper573', 'p_time_wrapper1')
         self.assertEqual(bridges.shims(text), text)
+
+    def test_the_posix_gettimeofday_calls_the_runtime(self):
+        text = bridges.shims(GETTIMEOFDAY)
+        self.assertIn('%3 = tail call i32 @kmicro_posix_gettimeofday(ptr noundef %0, ptr noundef %1)', text)
+        self.assertNotIn('@gettimeofday(ptr noundef %0', text)
+        self.assertTrue(text.endswith('declare noundef i32 @kmicro_posix_gettimeofday(ptr noundef captures(none), '
+                                      'ptr noundef captures(none)) local_unnamed_addr\n'), text)
 
 
 class CommandLine(unittest.TestCase):
