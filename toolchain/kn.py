@@ -635,19 +635,53 @@ def library_globals(ll_text, packages=()):
         ll_text) if t[1] not in left_out}, key=lambda t: t[1])
 
 
-def init_table(ll_text, library, name='kt_init_all'):
+def library_thread_locals(ll_text, library, packages=()):
+    """[(function, state, thread-local state, initialiser, class)] of the thread-local first-use calls the module
+    makes for the globals of LIBRARY_GLOBALS (but LIBRARY_LEFT_OUT) and of `packages`. Kotlin/Native 2.5 has them:
+    a class of its standard library has a thread-local state beside its state (classes are initialised as on the
+    JVM), and Random.Default uses `defaultRandom`, a @ThreadLocal global of a file of kotlin.random; 2.4.21 has none
+    in these packages. The compiled code creates the thread-local part after the state that the call names first
+    (null for a file without other globals): a call is taken when that state is null or one of `library`, which the
+    table creates first, and else left to its first use."""
+    names = '|'.join(re.escape(n[:-1]) + r'[.$][^"]*' if n.endswith('.') else re.escape(n) for n in
+                     (*LIBRARY_GLOBALS, *(p + '.' for p in packages)))
+    left_out = {f'@"state_thread_local${n}"' for n in LIBRARY_LEFT_OUT}
+    first = {'null', *(st for _, st, _, _ in library)}
+    return sorted({t for t in re.findall(
+        r'call void @(CallInitThreadLocal|kmicro_init_thread_local)\(ptr noundef (null|@"state_global\$[^"]*"), '
+        r'ptr noundef (@"state_thread_local\$(?:' + names + r')"), ptr noundef (@"kfun:[^"]*\$init_thread_local[^"]*")'
+        r'((?:, ptr noundef (?:null|@"kclass:[^"]*"))?)\)', ll_text) if t[2] not in left_out and t[1] in first},
+        key=lambda t: t[2])
+
+
+GLOBAL_OF = {'CallInitThreadLocal': 'CallInitGlobalPossiblyLock', 'kmicro_init_thread_local': 'kmicro_init_global'}
+
+
+def init_table(ll_text, library, name='kt_init_all', local=()):
     """The IR of the table that the function `name` walks: one entry { state, initialiser, class } per library global,
     in the section INIT_TABLE. An entry is tied to its state with !associated: the link (--gc-sections) keeps it only
     when the program still uses that state, so an object the program never uses is not created, and its code is not
-    kept. Returns (lines, the lines of the loop over the table)."""
-    if not library:
+    kept. With thread-local first-use calls (`local`, library_thread_locals) every entry is { state, thread-local
+    state, initialiser, class }, null in the second field for an ordinary global, and the function walks the table
+    twice: the ordinary globals first, then the thread-local ones, as the compiled code orders the two calls.
+    Returns (lines, the lines of the loop over the table)."""
+    if not library and not local:
         return [], []
     if '@llvm.compiler.used' in ll_text:
         sys.exit('kmicro: init_all (--init-all): the module defines @llvm.compiler.used, which kn.py does not expect')
-    f, with_class = library[0][0], bool(library[0][3])
-    entries = [st.replace('@"state_global$', f'@"{INIT_TABLE}$', 1) + ' = internal constant { ptr, ptr, ptr } '
-               f'{{ ptr {st}, ptr {fn}, ptr {c.rsplit(" ", 1)[-1] if c else "null"} }}, section "{INIT_TABLE}", '
-               f'align 4, !associated !{{ptr {st}}}' for _, st, fn, c in library]
+    f, with_class = (library[0][0], bool(library[0][3])) if library else (GLOBAL_OF[local[0][0]], bool(local[0][4]))
+    ty = '{ ptr, ptr, ptr, ptr }' if local else '{ ptr, ptr, ptr }'
+
+    def entry(sym, fields, state):
+        return (f'{sym} = internal constant {ty} {{ {", ".join(fields)} }}, section "{INIT_TABLE}", align 4, '
+                f'!associated !{{ptr {state}}}')
+    entries = [entry(st.replace('@"state_global$', f'@"{INIT_TABLE}$', 1),
+                     [f'ptr {st}', *(['ptr null'] if local else []), f'ptr {fn}',
+                      f'ptr {c.rsplit(" ", 1)[-1] if c else "null"}'], st) for _, st, fn, c in library]
+    entries += [entry(tl.replace('@"state_thread_local$', f'@"{INIT_TABLE}.local$', 1),
+                      [f'ptr {st}', f'ptr {tl}', f'ptr {fn}', f'ptr {c.rsplit(" ", 1)[-1] if c else "null"}'], tl)
+                for _, st, tl, fn, c in local]
+    states = [st for _, st, _, _ in library] + [tl for _, _, tl, _, _ in local]
     # The ends of the table are the symbols the linker defines for an output section of its name. An empty entry tied
     # to the function keeps the section in every image that has the function, also when the link drops every entry,
     # so the ends are always defined and the references to them are strong: a linker script that takes the section
@@ -660,21 +694,40 @@ def init_table(ll_text, library, name='kt_init_all'):
     # is dropped by the link. A global in @llvm.compiler.used is not merged; the link may still drop it. The function
     # too: in a program that does not call it, LTO would delete it and leave the empty entry tied to nothing, which
     # stops ld.lld (Illegal instruction); kept, the link drops it with the empty entry.
-    used = ', '.join([*(f'ptr {x}' for e, (_, st, _, _) in zip(entries, library) for x in (e.split(' = ', 1)[0], st)),
+    used = ', '.join([*(f'ptr {x}' for e, st in zip(entries, states) for x in (e.split(' = ', 1)[0], st)),
                       f'ptr {anchor}', f'ptr @{name}'])
     lines = [f'@__start_{INIT_TABLE} = external hidden global ptr',
              f'@__stop_{INIT_TABLE} = external hidden global ptr', *entries,
-             f'@llvm.compiler.used = appending global [{2 * len(library) + 2} x ptr] [{used}], section "llvm.metadata"']
-    loop = ['  br label %library', 'library:',
-            f'  %entry = phi ptr [ @__start_{INIT_TABLE}, %0 ], [ %next, %create ]',
-            f'  %done = icmp eq ptr %entry, @__stop_{INIT_TABLE}', '  br i1 %done, label %own, label %create',
-            'create:', '  %state = load ptr, ptr %entry, align 4',
-            '  %init.p = getelementptr { ptr, ptr, ptr }, ptr %entry, i32 0, i32 1',
-            '  %init = load ptr, ptr %init.p, align 4',
-            '  %class.p = getelementptr { ptr, ptr, ptr }, ptr %entry, i32 0, i32 2',
-            '  %class = load ptr, ptr %class.p, align 4',
-            f'  call void @{f}(ptr %state, ptr %init{", ptr %class" if with_class else ""})',
-            '  %next = getelementptr { ptr, ptr, ptr }, ptr %entry, i32 1', '  br label %library', 'own:']
+             f'@llvm.compiler.used = appending global [{2 * len(states) + 2} x ptr] [{used}], section "llvm.metadata"']
+    cls = ', ptr %class' if with_class else ''
+    if not local:
+        loop = ['  br label %library', 'library:',
+                f'  %entry = phi ptr [ @__start_{INIT_TABLE}, %0 ], [ %next, %create ]',
+                f'  %done = icmp eq ptr %entry, @__stop_{INIT_TABLE}', '  br i1 %done, label %own, label %create',
+                'create:', '  %state = load ptr, ptr %entry, align 4',
+                f'  %init.p = getelementptr {ty}, ptr %entry, i32 0, i32 1', '  %init = load ptr, ptr %init.p, align 4',
+                f'  %class.p = getelementptr {ty}, ptr %entry, i32 0, i32 2',
+                '  %class = load ptr, ptr %class.p, align 4', f'  call void @{f}(ptr %state, ptr %init{cls})',
+                f'  %next = getelementptr {ty}, ptr %entry, i32 1', '  br label %library', 'own:']
+        return lines, loop
+
+    def walk(block, v, before, after, skip, call):
+        """One walk over the table: the entries whose second field is null (skip `ne`) or the others (`eq`)."""
+        return [f'{block}:', f'  %{v} = phi ptr [ @__start_{INIT_TABLE}, %{before} ], [ %{v}.next, %{block}.step ]',
+                f'  %{v}.done = icmp eq ptr %{v}, @__stop_{INIT_TABLE}',
+                f'  br i1 %{v}.done, label %{after}, label %{block}.load', f'{block}.load:',
+                *(x for i, field in enumerate(('local', 'init', 'class'), 1)
+                  for x in (f'  %{v}.{field}.p = getelementptr {ty}, ptr %{v}, i32 0, i32 {i}',
+                            f'  %{v}.{field} = load ptr, ptr %{v}.{field}.p, align 4')),
+                f'  %{v}.skip = icmp {skip} ptr %{v}.local, null',
+                f'  br i1 %{v}.skip, label %{block}.step, label %{block}.create', f'{block}.create:',
+                f'  %{v}.state = load ptr, ptr %{v}, align 4', call.format(v=v), f'  br label %{block}.step',
+                f'{block}.step:', f'  %{v}.next = getelementptr {ty}, ptr %{v}, i32 1', f'  br label %{block}']
+    cls = cls.replace('%class', '%{v}.class')
+    loop = ['  br label %globals',
+            *walk('globals', 'g', '0', 'locals', 'ne', f'  call void @{f}(ptr %{{v}}.state, ptr %{{v}}.init{cls})'),
+            *walk('locals', 'l', 'globals', 'own', 'eq', f'  call void @{local[0][0]}(ptr %{{v}}.state, '
+                  f'ptr %{{v}}.local, ptr %{{v}}.init{cls})'), 'own:']
     return lines, loop
 
 
@@ -703,7 +756,8 @@ def add_init_all(ll_text, package, name='kt_init_all', packages=()):
     if not pairs and not local and not re.search(r'^define [^\n]*@"kfun:' + re.escape(package) + r'[#.]', ll_text,
                                                  re.M):
         sys.exit(f'kmicro: init_all (--init-all): no Kotlin code in package {package or "<root>"} (--package)')
-    table, loop = init_table(ll_text, library_globals(ll_text, packages), name)
+    library = library_globals(ll_text, packages)
+    table, loop = init_table(ll_text, library, name, library_thread_locals(ll_text, library, packages))
     return [*table, f'define void @{name}() {{', *loop,
             *[f'  call void @{f}(ptr {st}, ptr {fn}{c.replace(" noundef", "")})' for f, st, fn, c in pairs],
             *[f'  call void @{f}(ptr {gl}, ptr {st}, ptr {fn}{c.replace(" noundef", "")})'
