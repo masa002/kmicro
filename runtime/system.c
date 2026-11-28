@@ -4,6 +4,7 @@
 /* kotlin.native.Platform, exitProcess, readln, GC.schedule/lastGCInfo, Uuid.random and the Debugging queries
  * (Runtime.cpp, Natives.cpp, Console.cpp, Random.cpp, Memory.cpp of the stock runtime). Board input and entropy come
  * through weak hooks; without them readln sees the end of input and Uuid.random stops with the hook's name. */
+#include <errno.h>
 #include <string.h>
 #include "kmicro.h"
 
@@ -141,6 +142,14 @@ __attribute__((weak)) int _write(int fd, const char *buf, int len)
         return -1;
     kmicro_write(buf, (size_t)len);
     return len;
+}
+
+/* errno of platform.posix. The klib is made for glibc, whose errno is *__errno_location(); newlib's is *__errno().
+ * With this the klib's errno and set_posix_errno are newlib's errno, which the C functions set (strtol, strtod).
+ * Weak: a C library that has the glibc name keeps its own. */
+__attribute__((weak)) int *__errno_location(void)
+{
+    return __errno();
 }
 
 /* ---- Uuid.random(): random bytes from the board ---- */

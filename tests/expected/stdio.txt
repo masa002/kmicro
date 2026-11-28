@@ -10,3 +10,6 @@ integers: [   42|-42  |00042|ff|FF|10|A|str|3000000000|7|%]
 floating point: [ V, , ]
 a Long with %lld: [ld ms]
 a Long with %s: [5000000000 ms]
+errno that C set: 22 (Invalid argument)
+strtol of a number too large: 2147483647, errno 34 (Result too large)
+errno that Kotlin set: 33
