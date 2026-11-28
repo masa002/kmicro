@@ -780,6 +780,24 @@ PUSHES = """
  8000992:	nop
 """
 
+# Thumb-1 code branches beyond the reach of b with bl <f+0x..> (LLVM's tBfar, and GCC): here the bl closes the loop
+FAR = """
+08000700 <armv6m_far_loop>:
+ 8000700:	push	{r4, r5, r7, lr}
+ 8000702:	add	r7, sp, #0
+ 8000704:	movs	r4, r0
+ 8000706:	ldr	r3, [pc, #20]	@ (800071c <armv6m_far_loop+0x1c>)
+ 8000708:	add	sp, r3
+ 800070a:	mov	r0, sp
+ 800070c:	bl	8000200 <use>
+ 8000710:	subs	r4, #1
+ 8000712:	beq.n	8000718 <armv6m_far_loop+0x18>
+ 8000714:	bl	8000706 <armv6m_far_loop+0x6>
+ 8000718:	mov	sp, r7
+ 800071a:	pop	{r4, r5, r7, pc}
+ 800071c:	.word	0xfffff000
+"""
+
 # `ld.lld --strip-all`, `arm-none-eabi-strip`: one label per section
 STRIPPED = """
 Disassembly of section .text:
@@ -845,6 +863,11 @@ class Frames(unittest.TestCase):
         self.assertEqual(frames.loops(CONDITIONAL, {}), {'conditional_alloca'})
         without_fp = CONDITIONAL.replace('mov\tsp, fp', 'add\tsp, sp, #8')        # sp is never set from fp
         self.assertEqual(frames.loops(without_fp, {}), set())
+
+    def test_a_loop_closed_by_a_far_branch(self):
+        self.assertEqual(frames.loops(FAR, {0x800071c: 0xfffff000}), {'armv6m_far_loop'})
+        self.assertEqual(frames.loops(FAR.replace('bl\t8000706 <armv6m_far_loop+0x6>', 'bl\t8000200 <use>'),
+                                      {0x800071c: 0xfffff000}), set())       # a call: no loop
 
     def test_an_argument_area_is_given_back_after_its_call(self):
         f = frames.frames(ARGS, set())
