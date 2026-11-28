@@ -46,6 +46,27 @@ void Kotlin_native_internal_GC_schedule(ObjHeader *thiz)
     if (!km_in_interrupt())
         kmicro_gc();
 }
+
+/* The getters of the GC tuning properties say how this heap works: one arena of KM_HEAP_BYTES that an allocation
+ * collects when it finds it full, never tuned and never collected on a timer (regularGCInterval: the microseconds that
+ * Duration.INFINITE sets on the stock runtime). The setters, heapTriggerCoefficient and targetHeapUtilization stop
+ * the program (unsupported.c). */
+static int64_t heap_bytes(void)
+{
+    kmicro_stats_t s;
+    kmicro_stats(&s);
+    return s.heap_bytes;
+}
+KM_NOTHROW bool Kotlin_native_internal_GC_getTuneThreshold(ObjHeader *gc) { (void)gc; return false; }
+KM_NOTHROW int64_t Kotlin_native_internal_GC_getRegularGCIntervalMicroseconds(ObjHeader *gc)
+{
+    (void)gc;
+    return INT64_MAX;
+}
+KM_NOTHROW int64_t Kotlin_native_internal_GC_getTargetHeapBytes(ObjHeader *gc) { (void)gc; return heap_bytes(); }
+KM_NOTHROW int64_t Kotlin_native_internal_GC_getMinHeapBytes(ObjHeader *gc) { (void)gc; return heap_bytes(); }
+KM_NOTHROW int64_t Kotlin_native_internal_GC_getMaxHeapBytes(ObjHeader *gc) { (void)gc; return heap_bytes(); }
+KM_NOTHROW bool Kotlin_native_internal_GC_getPauseOnTargetHeapOverflow(ObjHeader *gc) { (void)gc; return true; }
 /* GC.lastGCInfo: the standard library's builder calls this, and it calls the builder's setters (GCInfo.kt) with what
  * mm.c recorded about the last collection. A GCInfo needs the start and end times, so collections are timed from the
  * first call on, with the board's kmicro_time_ns; one that ran before, or on a board without that clock, sets
