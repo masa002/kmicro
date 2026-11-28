@@ -213,7 +213,8 @@ exception is created only when the program has a bug, and inside a handler it ca
 there with the allocation panic. What is left out is what a function does once it can do nothing more than throw in
 this way: the exception, its message, its constructor. An allocation after which the function can go on is
 reported, and so is a `throw` in the program's own code (rule 9), also one that an inline function of the standard
-library writes there, as `require` and `check` do.
+library writes there, as `require` and `check` do. A loop counts as going on: what a loop does is reported also when
+a throw branches off it and the function never returns, as a handler's fault loop or a program's main loop.
 
 What a handler may do:
 

@@ -96,19 +96,23 @@ WAY_OUT = re.compile(r'(?:b|tb[bh]|eret|rfe|udf|[^a-z])|\S+\tpc\b|(?:pop|ldm)\S*
 
 def library_throw_only(code):
     """The instructions of one function, [(address, mnemonic, operands)], after which the function can do nothing
-    more than throw as the standard library does, as a set of indices: a call of LIBRARY_THROW can be reached from
-    them, and no way out of the function can, nor a `throw` of the program's own code (ThrowException). A throw
-    helper ends a path as LIBRARY_THROW does. An instruction that is not known here counts as a way out, so that a
-    mistake reports a path too many."""
+    more than throw as the standard library does, as a set of indices: every way from them ends in a call of
+    LIBRARY_THROW or of a throw helper, and one of them in LIBRARY_THROW. A way out of the function, a `throw` of the
+    program's own code (ThrowException) and a way that can go round for ever end otherwise: a function that never
+    returns, such as a loop that a library throw branches off, keeps what the loop does. An instruction that is not
+    known here counts as a way out, so that a mistake reports a path too many."""
     at = {address: i for i, (address, _, _) in enumerate(code)}
-    before = [[] for _ in code]                 # the instructions that can run directly before each one
-    throws, out = set(), set()
+    after = [[] for _ in code]                  # the instructions that can run directly after each one
+    before = [[] for _ in code]
+    throws, ends, out = set(), set(), set()     # ends: a way from the instruction is a throw
     for i, (_, mnemonic, operands) in enumerate(code):
         b, t = BRANCH.fullmatch(mnemonic), TARGET.search(operands)
         callee = t.group(2) if t and not t.group(3) else None       # the start of a function
         thrower = callee == LIBRARY_THROW or bool(callee) and callee != 'ThrowException' and throw_helper(callee)
         jump, goes_on = None, True              # where a branch goes; whether the next instruction can follow
-        if b and b.group(1) in ('bl', 'blx'):                       # a call; one through a register returns too
+        if b and b.group(1) == 'bl' and not b.group(2) and t and t.group(3) and int(t.group(1), 16) in at:
+            jump, goes_on, way_out = at[int(t.group(1), 16)], False, False      # Thumb-1's far branch, bl <f+0x..>
+        elif b and b.group(1) in ('bl', 'blx'):                     # a call; one through a register returns too
             goes_on = bool(b.group(2)) or not thrower
             way_out = callee == 'ThrowException'                    # the program's own throw
         elif t and (b and b.group(1) == 'b' or not mnemonic.startswith('b')):   # b, beq, cbz, le; or a tail call
@@ -118,23 +122,33 @@ def library_throw_only(code):
             way_out = not NO_BRANCH.fullmatch(mnemonic) and bool(WAY_OUT.match(mnemonic + '\t' + operands))
         if callee == LIBRARY_THROW:
             throws.add(i)
+        if thrower:
+            ends.add(i)
         if way_out or goes_on and i + 1 == len(code):               # what follows the function is not its code
             out.add(i)
-        elif goes_on:
-            before[i + 1].append(i)
-        if jump is not None:
-            before[jump].append(i)
-
-    def reach(found):
-        """The instructions from which one of `found` can be reached."""
-        todo, found = list(found), set(found)
-        while todo:
-            for i in before[todo.pop()]:
-                if i not in found:
-                    found.add(i)
-                    todo.append(i)
-        return found
-    return reach(throws) - reach(out) if throws else set()
+            continue
+        for j in [i + 1] * goes_on + ([jump] if jump is not None else []):
+            after[i].append(j)
+            before[j].append(i)
+    # Every way from an instruction ends in a throw once each instruction that can follow it does, and the throw
+    # itself ends its way: found from the throws backwards. An instruction on a way round that no throw cuts is
+    # never found, and neither is one that can reach a way out.
+    left, must = [len(a) for a in after], set()
+    todo = [i for i in ends if i not in out and not after[i]]
+    while todo:
+        i = todo.pop()
+        must.add(i)
+        for p in before[i]:
+            left[p] -= 1
+            if not left[p] and p not in out:
+                todo.append(p)
+    reach, todo = set(throws), list(throws)     # and of those, the ones from which LIBRARY_THROW can be reached
+    while todo:
+        for p in before[todo.pop()]:
+            if p not in reach:
+                reach.add(p)
+                todo.append(p)
+    return must & reach
 
 
 def parse_disassembly(text):

@@ -139,10 +139,9 @@ class IsrCheck(unittest.TestCase):
         throw = ['bl\t<AllocInstance>', 'blx\tr3', f'bl\t<{IAE}>', 'bl\t<kmicro_library_throw>']
         lines, bad, _ = self.throwing(['push\t{r7, lr}', 'cmp\tr0, #9', 'bhi.n\t@4', 'pop\t{r7, pc}', *throw])
         self.assertEqual(lines, ['2 interrupt handler(s) checked: no path to an allocation'])
-        # also with a loop, a branch and a throw helper on the way, and when the throw is a tail call
+        # also with a branch and a throw helper on the way, and when the throw is a tail call
         last = 'bl\t<kmicro_library_throw>'
-        for code in (['bl\t<AllocInstance>', 'subs\tr4, #1', 'bne.n\t@0', f'bl\t<{IAE}>', last],
-                     ['bl\t<AllocInstance>', 'cbz\tr0, @3', 'bl\t<ThrowIndexOutOfBounds>', last],
+        for code in (['bl\t<AllocInstance>', 'cbz\tr0, @3', 'bl\t<ThrowIndexOutOfBounds>', last],
                      ['it\tne', 'popne\t{r7, pc}', 'bl\t<AllocInstance>', 'b.w\t<kmicro_library_throw>']):
             lines, bad, _ = self.throwing(code)
             self.assertEqual(bad, 0, (code, lines))
@@ -156,6 +155,10 @@ class IsrCheck(unittest.TestCase):
                 ('the function may go on', ['bl\t<AllocInstance>', 'it\teq', 'bxeq\tlr', 'bl\t<kmicro_library_throw>']),
                 ('a throw helper alone', ['bl\t<AllocInstance>', 'bl\t<ThrowIndexOutOfBounds>']),
                 ('never returns, never throws', ['bl\t<AllocInstance>', 'b.n\t@1']),
+                ('a loop on the way to the throw', ['bl\t<AllocInstance>', 'subs\tr4, #1', 'bne.n\t@0',
+                                                    'bl\t<kmicro_library_throw>']),
+                ('a far branch of Thumb-1 to the return', ['bl\t<AllocInstance>', 'bl\t@3',
+                                                          'bl\t<kmicro_library_throw>', 'pop\t{r7, pc}']),
                 ('a jump through a table', ['bl\t<AllocInstance>', 'tbb\t[pc, r0]', 'bl\t<kmicro_library_throw>']),
                 ('a conditional throw at the end', ['bl\t<AllocInstance>', 'blne\t<kmicro_library_throw>']),
                 ('a tail call elsewhere', ['bl\t<AllocInstance>', 'bne.w\t<fault>', 'bl\t<kmicro_library_throw>']),
@@ -167,6 +170,22 @@ class IsrCheck(unittest.TestCase):
         lines, bad, _ = self.throwing(code)
         self.assertEqual(bad, 1, lines)
         self.assertIn(f'ALLOC  kfun:irq#digit(){{}}: kfun:irq#digit(){{}} -> {IAE} -> alloc_block', lines)
+
+    def test_a_loop_that_a_library_throw_branches_off_is_followed(self):
+        # a function that never returns, as a handler's fault loop or a firmware's main loop: the loop goes round for
+        # ever, so what it does is reported; the exception that digitToInt() creates when it throws is still left out
+        box = 'kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any'
+        code = ['bl\t<AllocInstance>', f'bl\t<{box}>', 'cmp\tr0, #9', 'bhi.n\t@5', 'b.n\t@0', f'bl\t<{IAE}>',
+                'bl\t<kmicro_library_throw>']
+        lines, bad, _ = self.throwing(code)
+        self.assertIn('ALLOC  kfun:irq#digit(){}: kfun:irq#digit(){} -> AllocInstance', lines)
+        self.assertIn(f'BOX    kfun:irq#digit(){{}}: kfun:irq#digit(){{}} -> {box}', lines)
+        self.assertFalse(any(IAE in line for line in lines), lines)
+        funcs = FUNCS + [(0x08000440, IAE, ['alloc_block']), (0x08000480, 'kmicro_library_throw', ['ThrowException']),
+                         (0x080004c0, 'ThrowException', [])]
+        text = disassembly(funcs) + listing(0x08000400, 'kfun:irq#digit(){}', code, funcs)
+        lines, _, _ = isr_check.analyse(text, vector_table(table(0x08000200)), boxing=True)    # not a handler here
+        self.assertIn(f'BOX    kfun:irq#digit(){{}} -> {box}', lines)
 
     def test_a_user_function_named_like_a_throw_helper_is_followed(self):
         for name in ('kfun:irq#sendOrThrow(kotlin.Int){}kotlin.Int', 'kfun:irq#ThrowAway(){}',

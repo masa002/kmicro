@@ -343,6 +343,8 @@ def grows(name, insns, words):
             if e > 0 and args.startswith('sp,'):
                 takes.append(i)
         to, kind = branch_target(rest, name), branch(op, args)
+        if op == 'bl' and to is not None and to != insns[0][0]:
+            kind = 'always'                     # Thumb-1's far branch inside the function, bl <f+0x..>: no call
         nxt, there = [i + 1] if i + 1 < n else [], [index[to]] if to in index else []
         if end:
             succ[i] = nxt if end == 'conditional' else []
