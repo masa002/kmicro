@@ -3,6 +3,185 @@
 What changed in each release of kmicro. [docs/roadmap.md](docs/roadmap.md#releases-and-versions) says how versions
 are numbered. The open problems are the [issues](https://github.com/masa002/kmicro/issues).
 
+## 0.3.0 (unreleased)
+
+kmicro builds for the ARMv8.1-M cores (Cortex-M55 and M85) and, for the first time, for cores outside the M
+profile: Cortex-A and Cortex-R cores, tested on QEMU. `WeakReference`, `createCleaner` and `GC.lastGCInfo` work. A
+new tool, insn_check, checks that an image holds only instructions of its core, and the tools that check an image
+report more than before. The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported compiler is
+still Kotlin/Native 2.4.21.
+
+### What a build script or a board has to change
+
+- **The checks of an image fail more images:**
+  - `frames.py` lists a function whose frame has a computed size (`alloca()`, a variable-length array) with a `+`,
+    and `--limit` fails on it unless the new `--allow FUNCTION` names it; an image without symbols is an error
+    (#222). It also counts a constant taken from sp as a negative number or after the prologue (#311), and a loop
+    that takes stack on every pass, as GCC compiles a constant `alloca()` in a loop (#347). The stack-guard check of
+    run_all and difftest follows the same rules.
+  - `isr_check.py --boxing` exits 1 on the boxes it missed where LTO had inlined the box function: retarget.py
+    keeps the box functions of the integer types out of line (#240). On cortex-m4f the selftest runs 0.08 % more
+    instructions, and a loop that puts 64 Ints into an `ArrayList<Int>` and takes them out again 1.4 to 14.8 % more.
+    isr_check also lists the first use of `@ThreadLocal` globals as a `LAZY` line (#346).
+  - `insn_check.py` is new (below), and run_all runs it on three images of the core it builds (#278).
+- **isr_check fails fewer correct handlers:** what a function of the standard library does once it can only throw
+  is left out of the report, such as the exception of `digitToInt()`, of `Duration` or of `nativeHeap.alloc` when
+  the arena is full (#315, #335); a `throw` in the program's own code is still reported. The jump of a `switch` in
+  ARM code is no indirect call (#328), and a vector table at the start of the code section (`--vectors .text`) ends
+  at the first function (#251).
+- **kbuild** misread a kotlinc-native option typed as for kotlinc-native, without `--kotlinc` or with one
+  `--kotlinc` for an option and its value; it now stops with an error that shows the working command line (#246,
+  #266, #345). Each word goes through its own `--kotlinc` (`--kotlinc -language-version --kotlinc 2.3`, or
+  `--kotlinc -language-version=2.3`), and a klib through kbuild's own `-l`. kbuild writes its standard output and
+  error as UTF-8 (#280).
+- **`--init-all`** also creates `@ThreadLocal` globals and objects (#217), and the objects of the standard library
+  that pointers, native memory, unsigned ranges, `Random` and `Duration` need, from a table in a section `km_init`
+  (#314). A board's linker script does not name that section: ld.lld places it with the read-only data and defines
+  `__start_km_init` and `__stop_km_init`. Do not `KEEP` it ([docs/porting.md](docs/porting.md)); a script that
+  moves it makes `kt_init_all()` skip the table without a word (#338). Linkers other than ld.lld were not tried.
+- **The uncaught-exception report** prints what stock `printStackTrace()` prints: each suppressed exception with its
+  causes, then the causes, and a class's own `toString()` (#257). It prints at most 16 exceptions in all, where it
+  printed 8 of a cause chain, and a line says where a trace or the report was cut (#334); `-D KM_TRACE_MAX=N` and
+  `-D KM_REPORT_MAX=N` change the limits of 12 frames and 16 exceptions (#332). A trace no longer begins with a
+  `kotlin.Throwable#<init>` frame when ld.lld merged the unwind entry of that function (#270). A script that compares
+  the report follows.
+- **The first-use panic of an interrupt handler** ends with the address of that use, ` at 0x...`, which
+  `tools/symbolize.py` names (#275).
+- **`runtime/kmicro.h`** includes the new `runtime/km_cpu.h` (#212). The board hooks are unchanged;
+  `kmicro_time_ns()` also times each collection once `GC.lastGCInfo` was read (#269), and `kmicro_gc()` runs the
+  actions of the Cleaners it found dead after its collection (#231).
+- **difftest:** `ulp N` counts the values of the type between two numbers on their bit patterns (#241). The host
+  programs are built once for every core, in `build/diff/host`, and again when the compiler changes (#262, #312).
+- **Other tools whose output changes:** symbolize.py names a function without a size, as a reset entry written in
+  assembly (#245); irstat.py prints whole Kotlin names and counts overloads apart (#274); gen_regs.py computes
+  constants with the types of C and leaves out, with a warning, a value that no 32-bit type holds, an enumerator
+  that a header gives two values and a macro that it defines twice with different values (#214, #290);
+  `missing_natives.py --check --ir` no longer lists the cinterop bridges (#253); `toolchain/paths.py` takes only
+  folders, not a downloaded archive next to one (#242); `toolchain/binutils.py` tells objdump the architecture of
+  an ARMv8.1-M core (#254).
+
+### Cores
+
+- `--cpu` (kbuild, qbuild, run_all, difftest, or `KMICRO_CPU`) takes new entries;
+  [docs/roadmap.md](docs/roadmap.md#targets) says what was checked on each:
+  - ARMv8.1-M: `cortex-m55` and `cortex-m85` with the FPU and MVE, each also as `-nomve` (the FPU only) and `-nofp`
+    (neither) (#235, #244). They run on QEMU `mps3-an547` (`qbuild --target an547`, #228), Cortex-M85 code on its
+    Cortex-M55: QEMU has no Cortex-M85. The compiler puts MVE instructions into ordinary code, so the reset entry
+    enables CP10 and CP11, as the start code does when `__ARM_FP` is defined. PACBTI is not used.
+  - Cortex-A: `cortex-a7` on QEMU `virt` (`--target virt`: ARM-code vectors, MMU guards, a GIC v2; #249, #264), and
+    `cortex-a7-nofp`, `cortex-a5`, `cortex-a8`, `cortex-a9` and `cortex-a15`, whose code runs on that Cortex-A7
+    (#282, #292).
+  - Cortex-R: `cortex-r52` (ARMv8-R) on QEMU `mps3-an536` (`--target an536`: the start code leaves Hyp mode, an
+    ARMv8-R MPU, a GIC v3; #271, #277), and `cortex-r5` and `cortex-r5f` (ARMv7-R), whose code runs on the
+    Cortex-R52 (#276, #292). A Cortex-R5 board needs start code of its own.
+- On a Cortex-A or R core the runtime masks interrupts through the CPSR and knows a handler by the mode (#212). A
+  board's interrupt entry must call the handler without leaving IRQ mode. The QEMU start code calls `IRQ0_Handler` to
+  `IRQ99_Handler` from a table in a section `.irq_handlers`, which isr_check reads as a table of handlers
+  (`--handlers SECTION` for another name, #243), and marks its entry with `_sirq_entry` and `_eirq_entry`, so that
+  a panic in a handler names the handler (#325). [docs/porting.md](docs/porting.md) has a section on each profile.
+- The runtime and `support/hw.c` compile for the ARM cores from before the Cortex names (ARM11, ARM9, ARM7), with
+  the interrupt mask and the atomics they need (#327), and frames.py and isr_check read ARM code (#328); none of
+  these cores is an entry yet.
+
+### New in the runtime
+
+- **`WeakReference` works** (#215): `get()` gives the object while something else holds it, and null from the
+  collection that finds it dead. It does not allocate, so an interrupt handler may call it. A reference takes 16
+  bytes of heap.
+- **`createCleaner` works** (#231): the action runs at the next allocation after the collection that found the
+  object dead, or before `GC.collect()`, `GC.schedule()` or `kmicro_gc()` returns, never in the collector or in an
+  interrupt handler. Each Cleaner holds one of the 16 `KM_STABLE_REFS` slots until its action has run. An
+  allocation runs the actions of dead Cleaners before it gives up (#308), the slots of all dead Cleaners are free
+  before the first action runs (#324), and no action runs while a file's globals are being created (#329).
+- **`GC.lastGCInfo`** describes the last collection (#269). It is null until a collection has run after the first
+  read, and always on a board without `kmicro_time_ns`.
+- **A catch reads the call-site table once** (#293): from the throw to the catch, 3,379 instructions instead of
+  7,687 in the selftest, and 2,286 instead of 2,769 in a small program (cortex-m4f).
+- **An interrupt handler may be the first** to classify a character above U+007F (#281) and, after `kt_init_all()`,
+  the first to use pointers, native memory, unsigned ranges, `Random` and `Duration` (#314).
+
+### Fixed
+
+- **Runtime and build:** `--init-all` left out `@ThreadLocal` globals and objects, so a handler's first use of one
+  stopped the program (#217); a member function named `main()` was taken for the program's `fun main()` (#223);
+  the uncaught-exception report left out the suppressed exceptions (#257).
+- **Tools:** frames.py missed frames of a computed size (#222), a constant taken from sp as a negative number
+  (#311) and GCC's `alloca()` in a loop (#347); isr_check missed the boxes that LTO inlined (#240), failed handlers
+  that use native memory (#315), `digitToInt()` or `Duration` (#335), gave no `LAZY` line for `@ThreadLocal`
+  globals (#346), and read the code after a vector table at the start of `.text` as vectors (#251); kbuild misread
+  a kotlinc-native option typed with its value (#246, #266, #345) and stopped with a `UnicodeEncodeError` on Windows
+  when its output went into a pipe (#280); gen_regs.py wrote wrong values for `LL` constants and for a macro inside
+  an expression, and took the last of two definitions under `#if` and `#else` (#214, #290); symbolize.py showed `?`
+  for a function without a size (#245); irstat.py cut Kotlin names (#274); `missing_natives.py --check --ir` listed
+  the cinterop bridges as missing (#253); paths.py took a downloaded archive for the tool (#242), and its error for
+  a path that Java cannot take now says what works (#250); difftest `ulp N` compared printed digits (#241), and
+  difftest kept the host program of another compiler (#312).
+- **Documentation:** the allocations that hide in a handler: `ULong` equality and `x++` at the end of a `when`
+  branch (#317), the open-ended range of an unsigned type, a range passed to a function, `maxOf` on two `Duration`s
+  and an enum that a C function returns (#354); Regex and a fragmented heap, with a collection as the remedy
+  (#316); the number of tests that run on `mps2-an386` (#260).
+
+### New in the tools
+
+- **`tools/insn_check.py`** (#252) fails an image with an instruction that its core does not have: an image is
+  often tested on a larger core, which runs it (QEMU has no Cortex-M0+ and no Cortex-M23). What a core has comes
+  from its flags in `toolchain/paths.py`, and the unit tests compare the tool with clang's assembler for every
+  Cortex-M core. It also judges the 32-bit conditional branch, which ARMv8-M Baseline lacks (#322), the MVE lane
+  moves, the special registers of `msr` and `mrs`, the system registers of ARMv8.1-M, `vlstm` and `vlldm` (#349),
+  and MVFR2 (#353). For a core outside the M profile it exits 2 (#261).
+- **difftest** compares the report of a program that ends with an uncaught exception (`// difftest: uncaught`,
+  #255, #323).
+- **run_all** reads `tests/expected/kotlin-<release>/` first, for the outputs that another Kotlin release changes
+  (#291), and says why a test does not run for a core (#247).
+
+### Kotlin 2.5
+
+The supported compiler stays Kotlin/Native 2.4.21; the changes for 2.5 leave what 2.4.21 builds as it was (#259,
+#289). A program built with 2.5.0-RC links and initialises its globals (the runtime has the functions that take the
+class, #259), retarget.py finds its hexadecimal parser (#289), run_all has the outputs that 2.5 changes in
+`tests/expected/kotlin-2.5` (#291), and difftest builds its host program again when the compiler changes (#312).
+With 2.5.0-RC, run_all and the unit tests passed at #313; tests added since, such as `isr_init_all_library`, were
+not run with it (#341). [docs/roadmap.md](docs/roadmap.md#kotlin-25) lists what the change to 2.5 still needs
+(#313), and [a note](docs/research/R_arm32_target.md) says where the compiler's 32-bit ARM target stands (#256).
+
+### Tests and CI
+
+- CI runs run_all for cortex-m55, cortex-a7 and cortex-r52 too, ten cores besides the default one (#235, #249,
+  #271), with insn_check in each Cortex-M job (#278). The weekly run also runs difftest for cortex-m0plus,
+  cortex-m33 and cortex-m55 (#318), and a push to main no longer cancels it (#344).
+- The tests take their periodic interrupt from the target's `tick.h` (#218).
+- New run_all tests: `weak_reference` (in the place of `natives_weak_reference`), `isr_weak`, `cleaner`, `cleaners`,
+  `cleaner_memory`, `cleaner_slots`, `cleaner_init`, `gc_info`, `isr_chars`, `isr_atomics`, `isr_throw_new`,
+  `isr_init_all_library`, `isr_init_all_library_size`, `uncaught_suppressed`, `uncaught_limits`,
+  `uncaught_cut_trace`, `uncaught_long_chain`, `qbuild_exclusive`, `qbuild_svc` and `qbuild_hvc`. New difftest
+  programs: `d_weak_reference`, `d_cleaner`, `d_cleaner_init`, `d_gc_info`, `d_uncaught_report` and
+  `d_regex_spread`. A unit test checks a count that the documents give (#260).
+
+### Tested with
+
+- Kotlin/Native 2.4.21 with the LLVM 21 it downloads, xPack GNU Arm Embedded GCC 15.2.1-1.1, xPack QEMU Arm 9.2.4-1
+  ([toolchain/versions.txt](toolchain/versions.txt)); Python 3.12 in CI.
+- Hosts: Windows and Linux x64, both in CI. macOS is untested.
+- Cores: run_all passes in CI for cortex-m0plus, cortex-m3, cortex-m4, cortex-m4f, cortex-m7, cortex-m23,
+  cortex-m33, cortex-m33f, cortex-m55, cortex-a7 and cortex-r52 on QEMU; the other entries were run by hand, as
+  [docs/roadmap.md](docs/roadmap.md#targets) says for each. Code for a core without a QEMU target of its own runs
+  on another core of its profile: the Cortex-M0, M0+, M1 and M4 on the Cortex-M4F, the Cortex-M23 on the
+  Cortex-M33, the Cortex-M85 on the Cortex-M55, the Cortex-A5, A8, A9 and A15 on the Cortex-A7, the Cortex-R5 on
+  the Cortex-R52. No board but the STM32L431 of [a run recorded before 0.1.0](examples/selftest/stm32l431-report.txt).
+- Suites: 107 run_all tests, on the default core also with a collection at every allocation; 51 difftest programs,
+  the same way, and once a week for cortex-m0plus, cortex-m33 and cortex-m55; 266 tool tests.
+
+### Known issues
+
+- The board times in the README are from a runtime older than 0.1.0; the run has not been repeated (#111).
+- The selftest sizes in the table of cores of docs/roadmap.md are from before #231 (#284).
+- `kt_init_all()` reads the seed hook and takes native memory at boot, where the documents say that its
+  initialisers only allocate (#337); a linker script that moves the section `km_init` makes it skip its table
+  without a word (#338); and it misses the struct companions of a `.def` file whose name has a dot, or whose
+  package line has no spaces around `=` (#339).
+- Kotlin 2.5 is not supported yet (#149, above); with 2.5, `kt_init_all()` does not create what `Random` needs, a
+  `@ThreadLocal` global there (#341).
+
 ## 0.2.1 (2026-11-16)
 
 The fixes of a check of the whole repository after 0.2.0. Three of the problems gave a wrong program without a
