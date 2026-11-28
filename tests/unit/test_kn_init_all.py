@@ -158,9 +158,10 @@ class InitAll(unittest.TestCase):
                          'align 4, !associated !{ptr @"state_global$kotlin.ranges.UIntRange"}')
         # the compiler keeps each entry, and each state as a global of its own (--size would merge the states)
         used = [l for l in lines if l.startswith('@llvm.compiler.used = ')][0]
-        self.assertIn('appending global [8 x ptr] [ptr @"km_init$kotlin.native.internal.NativePtr", '
+        self.assertIn('appending global [10 x ptr] [ptr @"km_init$kotlin.native.internal.NativePtr", '
                       'ptr @"state_global$kotlin.native.internal.NativePtr", ', used)
-        self.assertTrue(used.endswith('ptr @"state_global$kotlinx.cinterop.IntVarOf"], section "llvm.metadata"'))
+        self.assertTrue(used.endswith('ptr @"state_global$kotlinx.cinterop.IntVarOf", ptr @km_init.anchor, '
+                                      'ptr @kt_init_all], section "llvm.metadata"'))
         body = lines[lines.index('define void @kt_init_all() {'):]
         self.assertIn('  %entry = phi ptr [ @__start_km_init, %0 ], [ %next, %create ]', body)
         self.assertIn('  call void @CallInitGlobalPossiblyLock(ptr %state, ptr %init)', body)
@@ -168,6 +169,16 @@ class InitAll(unittest.TestCase):
         self.assertLess(body.index('own:'), body.index('  call void @CallInitGlobalPossiblyLock('
                                                        'ptr @"state_global$drv$C:/src/drv.kt", '
                                                        'ptr @"kfun:drv.$init_global$drv.kt#internal")'))
+
+    def test_the_ends_of_the_table(self):
+        # strong references to the ends, which the linker defines for the output section km_init, and an empty entry
+        # tied to the function, which keeps the section whenever the link keeps the function (test_kn_init_table.py
+        # links it with board scripts)
+        lines = kn.add_init_all(LIBRARY_IR, 'drv', 'boot_init')
+        self.assertEqual(lines[:2], ['@__start_km_init = external hidden global ptr',
+                                     '@__stop_km_init = external hidden global ptr'])
+        self.assertIn('@km_init.anchor = internal constant [0 x ptr] zeroinitializer, section "km_init", align 4, '
+                      '!associated !{ptr @boot_init}', lines)
 
     def test_native_memory_is_left_to_its_first_use(self):
         # EmptyCString, the C string of "", takes a block of native memory when it is created: kt_init_all() leaves

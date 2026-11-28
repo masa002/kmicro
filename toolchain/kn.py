@@ -635,10 +635,10 @@ def library_globals(ll_text, packages=()):
         ll_text) if t[1] not in left_out}, key=lambda t: t[1])
 
 
-def init_table(ll_text, library):
-    """The IR of the table kt_init_all() walks: one entry { state, initialiser, class } per library global, in the
-    section INIT_TABLE. An entry is tied to its state with !associated: the link (--gc-sections) keeps it only when
-    the program still uses that state, so an object the program never uses is not created, and its code is not
+def init_table(ll_text, library, name='kt_init_all'):
+    """The IR of the table that the function `name` walks: one entry { state, initialiser, class } per library global,
+    in the section INIT_TABLE. An entry is tied to its state with !associated: the link (--gc-sections) keeps it only
+    when the program still uses that state, so an object the program never uses is not created, and its code is not
     kept. Returns (lines, the lines of the loop over the table)."""
     if not library:
         return [], []
@@ -648,13 +648,23 @@ def init_table(ll_text, library):
     entries = [st.replace('@"state_global$', f'@"{INIT_TABLE}$', 1) + ' = internal constant { ptr, ptr, ptr } '
                f'{{ ptr {st}, ptr {fn}, ptr {c.rsplit(" ", 1)[-1] if c else "null"} }}, section "{INIT_TABLE}", '
                f'align 4, !associated !{{ptr {st}}}' for _, st, fn, c in library]
+    # The ends of the table are the symbols the linker defines for an output section of its name. An empty entry tied
+    # to the function keeps the section in every image that has the function, also when the link drops every entry,
+    # so the ends are always defined and the references to them are strong: a linker script that takes the section
+    # into another output section makes the link fail naming them, instead of a table that looks empty.
+    anchor = f'@{INIT_TABLE}.anchor'
+    entries.append(f'{anchor} = internal constant [0 x ptr] zeroinitializer, section "{INIT_TABLE}", align 4, '
+                   f'!associated !{{ptr @{name}}}')
     # The compiler must keep the entries, which nothing refers to, and must leave each state a global of its own:
     # with minsize (--size) the ARM backend merges small globals into one, and an entry tied to a part of that one
-    # is dropped by the link. A global in @llvm.compiler.used is not merged; the link may still drop it.
-    used = ', '.join(f'ptr {x}' for e, (_, st, _, _) in zip(entries, library) for x in (e.split(' = ', 1)[0], st))
-    lines = [f'@__start_{INIT_TABLE} = extern_weak hidden global ptr',          # null when no entry is left
-             f'@__stop_{INIT_TABLE} = extern_weak hidden global ptr', *entries,
-             f'@llvm.compiler.used = appending global [{2 * len(entries)} x ptr] [{used}], section "llvm.metadata"']
+    # is dropped by the link. A global in @llvm.compiler.used is not merged; the link may still drop it. The function
+    # too: in a program that does not call it, LTO would delete it and leave the empty entry tied to nothing, which
+    # stops ld.lld (Illegal instruction); kept, the link drops it with the empty entry.
+    used = ', '.join([*(f'ptr {x}' for e, (_, st, _, _) in zip(entries, library) for x in (e.split(' = ', 1)[0], st)),
+                      f'ptr {anchor}', f'ptr @{name}'])
+    lines = [f'@__start_{INIT_TABLE} = external hidden global ptr',
+             f'@__stop_{INIT_TABLE} = external hidden global ptr', *entries,
+             f'@llvm.compiler.used = appending global [{2 * len(library) + 2} x ptr] [{used}], section "llvm.metadata"']
     loop = ['  br label %library', 'library:',
             f'  %entry = phi ptr [ @__start_{INIT_TABLE}, %0 ], [ %next, %create ]',
             f'  %done = icmp eq ptr %entry, @__stop_{INIT_TABLE}', '  br i1 %done, label %own, label %create',
@@ -693,7 +703,7 @@ def add_init_all(ll_text, package, name='kt_init_all', packages=()):
     if not pairs and not local and not re.search(r'^define [^\n]*@"kfun:' + re.escape(package) + r'[#.]', ll_text,
                                                  re.M):
         sys.exit(f'kmicro: init_all (--init-all): no Kotlin code in package {package or "<root>"} (--package)')
-    table, loop = init_table(ll_text, library_globals(ll_text, packages))
+    table, loop = init_table(ll_text, library_globals(ll_text, packages), name)
     return [*table, f'define void @{name}() {{', *loop,
             *[f'  call void @{f}(ptr {st}, ptr {fn}{c.replace(" noundef", "")})' for f, st, fn, c in pairs],
             *[f'  call void @{f}(ptr {gl}, ptr {st}, ptr {fn}{c.replace(" noundef", "")})'
