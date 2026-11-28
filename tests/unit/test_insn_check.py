@@ -112,6 +112,15 @@ class Disassembly(unittest.TestCase):
         self.assertEqual(needs(True, 'bfc'), {'thumb2'})        # a bit field, not the branch future bf
         self.assertEqual(needs(True, 'msr', 'BASEPRI, r0'), {'thumb2'})
         self.assertEqual(needs(True, 'msr', 'PRIMASK, r0'), set())
+        self.assertEqual(needs(True, 'msr', 'CPSR_s, r0'), {'dsp'})             # APSR_g, as objdump shows it
+        self.assertEqual(needs(True, 'mrs', 'r0, PSPLIM'), {'base'})
+        self.assertEqual(needs(True, 'msr', 'CONTROL_NS, r0'), {'v8m'})
+        self.assertEqual(needs(True, 'mrs', 'r0, FAULTMASK_NS'), {'v8m', 'thumb2'})
+        self.assertEqual(needs(True, 'vmov.u16', 'r0, d0[1]'), {'mve'})         # a lane of q0, as objdump shows it
+        self.assertEqual(needs(True, 'vmov.32', 'r0, d0[1]'), {'fp'})
+        self.assertEqual(needs(True, 'vstr', 'FPSCR_nzcvqc, [r0]'), {'fp', 'v8.1m'})
+        self.assertEqual(needs(True, 'vmrs', 'r0, fpcxt_ns'), {'v8.1m'})
+        self.assertEqual(needs(True, 'vlstm', 'r0'), {'v8m', 'thumb2'})
         self.assertEqual(needs(True, 'vcvtpl.s32.f64', 's0, d0'), {'fp', 'fp64'})     # vcvt with a condition
         self.assertEqual(needs(True, 'vcvtp.s32.f64', 's0, d0'), {'fp', 'fp64', 'fpv5'})
         self.assertEqual(needs(True, 'vldmia', 'r0, {d16-d31}'), {'fp', 'd32'})
@@ -211,6 +220,18 @@ ssat r0, #8, r1
 msr basepri, r0
 mrs r0, basepri
 msr faultmask, r0
+msr apsr_g, r0
+msr apsr_nzcvqg, r0
+msr msplim, r0
+mrs r0, psplim
+msr msp_ns, r0
+mrs r0, control_ns
+msr primask_ns, r0
+msr basepri_ns, r0
+mrs r0, faultmask_ns
+msr pac_key_p_0, r0
+vlstm r0
+vlldm r0
 vldr s0, [r0]
 vstr s0, [r0]
 vadd.f32 s0, s1, s2
@@ -232,6 +253,8 @@ vstmia r0, {d0-d15}
 vmrs r0, fpscr
 vmsr fpscr, r0
 vmrs APSR_nzcv, fpscr
+vmov.32 d0[1], r0
+vmov.32 r0, d0[1]
 vcmp.f32 s0, s1
 vsqrt.f32 s0, s1
 vfma.f32 s0, s1, s2
@@ -282,6 +305,10 @@ vadd.i32 q0, q1, q2
 vadd.f32 q0, q1, q2
 vmov.i16 q0, #0x1
 vdup.32 q0, r0
+vmov.8 q0[1], r0
+vmov.16 q0[1], r0
+vmov.u8 r0, q0[1]
+vmov.s16 r0, q0[1]
 vpst; vaddt.i32 q0, q1, q2
 vcmp.i16 eq, q0, q1
 vctp.8 r0
@@ -311,6 +338,12 @@ cneg r0, r1, ne
 cset r0, ne
 csetm r0, ne
 clrm {r0-r3}
+vldr fpscr, [r0]
+vstr fpscr_nzcvqc, [r0]
+vmsr fpscr_nzcvqc, r0
+vldr fpcxtns, [sp]
+vmrs r0, fpcxtns
+vmsr fpcxts, r0
 pac r12, lr, sp
 aut r12, lr, sp
 pacbti r12, lr, sp

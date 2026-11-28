@@ -17,11 +17,16 @@ outside the instruction set of the core, as the compiler's flags for --cpu defin
   bl, msr, mrs, dsb, dmb and isb;
 - ARMv8-M Baseline (Cortex-M23) adds movw, movt, cbz, cbnz, the 32-bit b without a condition, sdiv, udiv, the
   exclusive loads and stores, and what ARMv8-M adds to every core (lda, stl and their kin, sg, bxns, blxns, tt);
-- the other cores have the rest of Thumb-2, the 32-bit b<condition> (beq.w) among it; the DSP instructions
-  (smlabb, qadd, uxtab ...) from ARMv7E-M on;
+- the other cores have the rest of Thumb-2, the 32-bit b<condition> (beq.w) among it, and from ARMv8-M Mainline on
+  vlstm and vlldm, with or without an FPU; the DSP instructions (smlabb, qadd, uxtab ...) from ARMv7E-M on;
+- msr and mrs reach the special registers of ARMv6-M on every core; BASEPRI and FAULTMASK need ARMv7-M, the GE
+  bits of the APSR (APSR_g) the DSP extension, MSPLIM and PSPLIM ARMv7-M or ARMv8-M, the registers of the other
+  security state (MSP_NS, CONTROL_NS ...) ARMv8-M, and the keys of pointer authentication (PAC_KEY_P_0 ...) PACBTI;
 - an FPU instruction needs an FPU, one on double-precision values (vadd.f64) a double-precision FPU, vsel, vrint,
   vmaxnm, vminnm and vcvta/n/p/m an FPv5, one on half-precision values the FPU of ARMv8.1-M;
-- MVE instructions, the low-overhead loops, csel and clrm need ARMv8.1-M, the first of them MVE;
+- MVE instructions (a vmov between a core register and a byte or halfword lane among them), the low-overhead loops,
+  csel, clrm and the system registers that ARMv8.1-M adds to vldr, vstr, vmrs and vmsr (FPSCR_nzcvqc, FPCXT_NS,
+  FPCXT_S, and FPSCR for vldr and vstr) need ARMv8.1-M, the first of them MVE, FPSCR and FPSCR_nzcvqc an FPU too;
 - pacg, autg and bxaut need PACBTI, which a Cortex-M85 can have. (pac, aut, pacbti and bti are hints: a core
   without PACBTI runs them as nop.) A coprocessor instruction or an undefined one is out of place everywhere.
 
@@ -30,8 +35,9 @@ the assembler agree on which cores have it.
 
 Not checked: the functions of libgcc's unwinder that save and restore FPU and iWMMXt registers
 (__gnu_Unwind_Save_VFP_D and the like). Every libgcc has them, also the one for a core without those registers, and
-they run only when an unwind table names such a register, which no code built for that core does. The data that
-the disassembly marks as data (literal pools, tables) is skipped.
+they run only when an unwind table names such a register, which no code built for that core does. Nor the GE bits
+that an msr writes to IAPSR, EAPSR or XPSR (msr IAPSR_g needs the DSP extension): objdump shows those registers
+without the bits. The data that the disassembly marks as data (literal pools, tables) is skipped.
 
 The instruction sets are those of the Cortex-M cores. An image for a core of another profile (cortex-a7) is not
 checked: the tool says so and exits 2.
@@ -77,6 +83,16 @@ V81M = {'dls', 'wls', 'le', 'csel', 'csinc', 'csinv', 'csneg', 'cinc', 'cinv', '
 MVE = {'dlstp', 'wlstp', 'letp', 'lctp', 'vctp', 'vpnot', 'vpsel', 'asrl', 'lsll', 'lsrl', 'sqrshr', 'sqrshrl',
        'sqshl', 'sqshll', 'srshr', 'srshrl', 'uqrshl', 'uqrshll', 'uqshl', 'uqshll', 'urshr', 'urshrl'}
 PACBTI = {'pacg', 'autg', 'bxaut'}                 # pac, aut, pacbti and bti are hints: a nop without PACBTI
+V8M_MAIN = {'vlstm', 'vlldm'}                       # they save and restore the FPU's state where there is one
+# The special registers of msr and mrs that not every core has, as objdump names them, and what clang's assembler
+# asks of the core for each. objdump shows APSR_g and APSR_nzcvqg as CPSR_s and CPSR_fs. clang also takes MSPLIM and
+# PSPLIM for ARMv7-M, and PRIMASK_NS for every core.
+SPECIAL = ((re.compile(r'basepri(_max)?|faultmask', re.I), {'thumb2'}),
+           (re.compile(r'cpsr_f?s', re.I), {'dsp'}),
+           (re.compile(r'[mp]splim', re.I), {'base'}),
+           (re.compile(r'(msp|psp|msplim|psplim|control|sp)_ns', re.I), {'v8m'}),
+           (re.compile(r'(basepri|faultmask)_ns', re.I), {'v8m', 'thumb2'}),
+           (re.compile(r'pac_key_[pu]_[0-3](_ns)?', re.I), {'pacbti'}))
 COPROCESSOR = re.compile(r'(cdp|ldc|stc|mcr|mrc|mcrr|mrrc)2?l?$')
 FPV5 = re.compile(r'vsel(eq|ge|gt|vs)$|v(max|min)nm$|vrint[anpmxzr]|vcvt[anpm]$')
 FP_OLD = {'fldmiax', 'fstmiax', 'fldmdbx', 'fstmdbx'}             # as objdump names vldmia and vstmia of an odd length
@@ -110,7 +126,14 @@ def fp_needs(m, operands):
     name, _, kind = m.partition('.')
     if re.search(r'\bq[0-7]\b|\bvpr\b|\bp0\b', operands, re.I) or re.match(r'vp(st|t)', name) or root(name, MVE):
         return {'mve'}
+    if root(name, {'vmov'}) and re.fullmatch(r'[su]?(8|16)', kind) and re.search(r'\bd\d+\[\d+\]', operands):
+        return {'mve'}                          # a byte or halfword lane of a Q register, which objdump shows as dN[i]
+    if re.search(r'\bfpcxt_?n?s\b', operands, re.I):
+        return {'v8.1m'}                        # FPCXT_NS and FPCXT_S, also on a core without an FPU
     need = {'fp'}
+    if (re.search(r'\bfpscr_nzcvqc\b', operands, re.I)
+            or root(name, {'vldr', 'vstr'}) and re.search(r'\bfpscr\b', operands, re.I)):
+        need.add('v8.1m')
     if 'f64' in kind:
         need.add('fp64')
     if kind == '16' or 'f16' in kind and not re.match(r'vcvt[bt]', name):   # vcvtb, vcvtt: every FPU has them
@@ -132,6 +155,8 @@ def needs(wide, mnemonic, operands=''):
         return {'v8.1m'}
     if m.partition('.')[0] in MVE or root(m, MVE):
         return {'mve'}
+    if root(m, V8M_MAIN):
+        return {'v8m', 'thumb2'}
     if m[0] == 'v' or m in FP_OLD:
         return fp_needs(m, operands)
     if root(m, PACBTI):
@@ -140,8 +165,9 @@ def needs(wide, mnemonic, operands=''):
         return {'coprocessor'}
     if root(m, V8M):
         return {'v8m'}
-    if root(m, {'msr', 'mrs'}):                 # the registers ARMv6-M and ARMv8-M Baseline do not have
-        return {'thumb2'} if re.search(r'basepri|faultmask', operands, re.I) else set()
+    if root(m, {'msr', 'mrs'}):                 # msr REGISTER, rN and mrs rN, REGISTER
+        register = re.split(r',\s*', operands)[0 if m.startswith('msr') else -1]
+        return next((need for r, need in SPECIAL if r.fullmatch(register)), set())
     if not wide:
         return {'base'} if m in ('cbz', 'cbnz') else {'thumb2'} if re.match(r'it[te]{0,3}$', m) else set()
     if m in V6M_WIDE:
