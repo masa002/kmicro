@@ -83,7 +83,8 @@ class Targets(unittest.TestCase):
                                      ('cortex-m4f', 'an385', 'l475'), ('cortex-m7', 'an386', 'an500'),
                                      ('cortex-m4f', 'an547', 'l475'), ('cortex-m55', 'an505', 'an547'),
                                      ('cortex-m85-nofp', 'an505', 'an547'), ('arm1176jzf-s', 'virt', 'raspi0'),
-                                     ('cortex-a7', 'raspi0', 'virt')):
+                                     ('cortex-a7', 'raspi0', 'virt'), ('arm1176jzf-s', 'versatilepb', 'raspi0'),
+                                     ('arm926ej-s', 'raspi0', 'versatilepb')):
             r = run('--cpu', cpu, '--target', target)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertIn(f'qbuild: --target {target} ', r.stderr)

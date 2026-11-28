@@ -232,10 +232,10 @@ Kotlin/Native stdlib: 261 implemented, 52 unsupported, 40 Objective-C, 0 missing
 
 ## Another core
 
-kmicro builds for the cores from the Cortex-M0 to the Cortex-M85, and for the Cortex-A7, the Cortex-R52 and the
-ARM1176JZF-S, which have [sections of their own](#a-cortex-a-core). [roadmap.md](roadmap.md#targets) lists them with
-what was checked on each: all of it on QEMU, and only the Cortex-M4F on a board. For a Cortex-M core other than the
-Cortex-M4F, these parts of a board build change:
+kmicro builds for the cores from the Cortex-M0 to the Cortex-M85, and for the Cortex-A7, the Cortex-R52, the
+ARM1176JZF-S and the ARM926EJ-S, which have [sections of their own](#a-cortex-a-core). [roadmap.md](roadmap.md#targets)
+lists them with what was checked on each: all of it on QEMU, and only the Cortex-M4F on a board. For a Cortex-M core
+other than the Cortex-M4F, these parts of a board build change:
 
 - **The name of the core.** `python tools/kbuild.py build/app app.kt --cpu cortex-m0plus` builds `k.o` and
   `bridges.o` for that core; the environment variable `KMICRO_CPU` does the same. Every object of the link is
@@ -394,7 +394,9 @@ table of handlers, the masking through the CPSR, the guards by the MMU. What is 
 - **The libraries are those of ARMv5TE.** The xPack GCC has no multilib of ARMv6 and gives this core
   `arm/v5te/hard`: ARM code of ARMv5TE with VFPv2 and the hard-float calling convention, which the core runs. One
   function of that newlib in the selftest image is Thumb code, `strlen`; ARM code calls it with `blx`, which the
-  linker sees to.
+  linker sees to. The image has the build attributes of those objects, so objdump reads it as ARMv5TE and shows
+  what ARMv6 added (`ldrex`, `cpsid`, `uxtb`) as other instructions, unless it is told `-m armv6kz`, as the tools
+  of this repository tell it ([toolchain/binutils.py](../toolchain/binutils.py)).
 - **VBAR is there because of the Security Extensions,** which the ARM1176JZF-S has; the program stays in the Secure
   state, in which the core starts. An ARM11 core without them (ARM1136, ARM11 MPCore) has its vectors at address 0,
   or at 0xFFFF0000 with SCTLR.V. The start code here does neither.
@@ -419,6 +421,31 @@ table of handlers, the masking through the CPSR, the guards by the MMU. What is 
   Supervisor mode overwrites that mode's lr, so the call names lr as changed.
 - **The image is linked for the second megabyte** (`raspi0.ld`), because the first one is the null guard. The
   firmware of a Raspberry Pi loads an image at 0x8000 unless its configuration says otherwise.
+
+`--cpu arm926ej-s` builds for the ARM926EJ-S (ARMv5TEJ, no FPU), the ARM9 of many chips. Nothing of it has run on a
+board either; it was checked on QEMU's `versatilepb`, a model of ARM's Versatile/PB board, with
+[targets/qemu-versatilepb](../targets/qemu-versatilepb). The list above holds for it, but for these:
+
+- **The flags and the libraries.** `--target=armv5e-none-eabi -mcpu=arm926ej-s -mfpu=none -mfloat-abi=soft`, and
+  the xPack GCC's default multilib, `.`: ARM code of ARMv4T with soft float, which GCC links for this core too.
+  libgcc does the floating point. objdump reads such an image as ARMv4T (`blx r2` then shows as
+  `msr SP_hyp, r2, lsr pc`) unless it is told `-m armv5tej`.
+- **No VBAR.** The vectors are at address 0, or at 0xFFFF0000 when SCTLR.V is set. Address 0 is the null guard, so
+  the start code maps the page that holds its vectors a second time, at 0xFFFF0000, and sets SCTLR.V. A vector
+  there runs at another address than it is linked for and cannot branch to its entry: it loads the entry's address
+  from a word in the same page (`ldr pc, [pc, #24]`). Until the MMU is on, there are no vectors.
+- **No exclusive loads and stores.** The atomics of Kotlin and of the runtime are calls to the `__atomic_*`
+  functions of [runtime/atomic32.c](../runtime/atomic32.c) and `atomic64.c`, which mask interrupts, as on ARMv6-M,
+  and the interrupt entry has no `clrex`.
+- **No `cps` and no `cpsid`:** the start code changes the mode with `msr cpsr_c`, as `km_cpu.h` and `hw_irq_save`
+  mask interrupts. Of the barriers only `hw_dsb` does something, a drain of the write buffer; `hw_wfi` waits for
+  an interrupt (both are CP15 c7 writes), `hw_isb` and `hw_dmb` do nothing.
+- **The table entries of ARMv5:** bit 4 of a first-level entry is set, and a small page has four permissions, one
+  for each 1 KB. There is no IFAR: the address of a prefetch abort is the one the report gives.
+- **An access where the board has nothing does not fault** on this QEMU machine: it reads 0. So the start code maps
+  only what the machine has, its RAM and the two megabytes of its peripherals.
+- **The interrupt controller is a PL190.** Its status register has a bit for each input that is asking and
+  enabled; the entry serves the lowest, `IRQ0_Handler` to `IRQ31_Handler`. Its vectored interrupts are not used.
 
 ## A check on QEMU
 

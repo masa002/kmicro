@@ -10,15 +10,16 @@
  * The interrupt controller of QEMU raspi0 raises nothing by itself. There the two are interrupts that a store to
  * their peripheral raises, and the output has their numbers: with a handler the one of the mini UART (29), whose
  * transmitter asks as soon as its interrupt is enabled, and without one that of the UART (57), which asks once it
- * has sent a character. */
+ * has sent a character.
+ * The one of QEMU versatilepb, a PL190, raises any of its inputs on request (VICSOFTINT), until it is told to stop
+ * (VICSOFTINTCLEAR): the handler does that. */
 #include "kmicro.h"
 
 static volatile int s_ran, s_device;
 
-void IRQ5_Handler(void) { s_ran++; }
 void IRQ40_Handler(void) { s_device++; }
 
-#if !defined(__ARM_ARCH_PROFILE)                    /* QEMU raspi0 */
+#if !defined(__ARM_ARCH_PROFILE) && __ARM_ARCH >= 6     /* QEMU raspi0 */
 #define RAN "IRQ29_Handler ran\n"
 #define NOT_RUN "IRQ29_Handler did not run\n"
 #define RETURNED "interrupt 57 returned\n"
@@ -46,6 +47,14 @@ static void pend(unsigned n)
 #define NOT_RUN "IRQ5_Handler did not run\n"
 #define RETURNED "interrupt 6 returned\n"
 
+void IRQ5_Handler(void)
+{
+#if !defined(__ARM_ARCH_PROFILE)                    /* QEMU versatilepb */
+    *(volatile uint32_t *)0x1014001C = 1u << 5;     /* VICSOFTINTCLEAR: the controller stops raising it */
+#endif
+    s_ran++;
+}
+
 static void pend(unsigned n)
 {
 #if __ARM_ARCH_PROFILE == 'M'
@@ -53,11 +62,16 @@ static void pend(unsigned n)
     *(volatile uint32_t *)0xE000E200 = 1u << n;     /* NVIC_ISPR0: pend it */
 #elif __ARM_ARCH_PROFILE == 'A'
     *(volatile uint32_t *)0x08000F00 = 2u << 24 | n;    /* GICD_SGIR: raise it, for this core */
-#else
+#elif __ARM_ARCH_PROFILE == 'R'
     *(volatile uint32_t *)0xF0110100 = 1u << n;         /* GICR_ISENABLER0 of a GIC v3: enable it */
     __asm volatile("mcrr p15, 0, %0, %1, c12" : : "r"(n << 24 | 1u), "r"(0u));  /* ICC_SGI1R: raise it, for this core */
+#else
+    *(volatile uint32_t *)0x10140010 = 1u << n;     /* VICINTENABLE: enable it */
+    *(volatile uint32_t *)0x10140018 = 1u << n;     /* VICSOFTINT: raise it */
 #endif
+#if defined(__ARM_ARCH_PROFILE)
     __asm volatile("dsb\n isb");
+#endif
 }
 #endif
 
