@@ -228,7 +228,7 @@ qbuild links a Kotlin runtime function that kmicro does not define to a stub tha
 `kmicro panic: unimplemented runtime symbol: NAME`, and warns `qbuild: warning: N runtime symbols stubbed`. A board
 link reports `undefined symbol: NAME` instead. `python tools/missing_natives.py` lists the standard library's
 runtime functions and how kmicro handles each. On the current runtime its first line reads `353 natives in the
-Kotlin/Native stdlib: 261 implemented, 52 unsupported, 40 Objective-C, 0 missing`.
+Kotlin/Native stdlib: 268 implemented, 45 unsupported, 40 Objective-C, 0 missing`.
 
 ## Another core
 
