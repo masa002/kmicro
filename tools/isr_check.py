@@ -36,10 +36,13 @@ nativeHeap's allocation when the native-memory arena is full): what a function d
 than throw as the standard library does is left out. That is read from the branches of the machine code, so it holds
 for a library function the link has inlined, and the standard library throws through a function of its own
 (kmicro_library_throw, toolchain/retarget.py): a `throw` in the program's own code allocates and is reported. A
-`catch` is not seen: a library exception that the function catches itself is left out too, though the function goes
-on, and a handler still creates it (docs/writing-kotlin.md).
-Indirect calls (function pointers, virtual calls) cannot be followed here and are counted per handler: a handler
-that has one is not proven clean. --callback names the functions such a call reaches.
+call of the program's own code on the way to a library throw is followed: the function can throw the program's
+exception or never return, and the compiler can put such a call, of a function that returns Nothing, right before
+the code of a library throw that the call never reaches. A `catch` is not seen: a library exception that the function
+catches itself is left out too, though the function goes on, and a handler still creates it (docs/writing-kotlin.md).
+Indirect calls (function pointers, virtual calls) cannot be followed here and are counted per handler, also those on
+the way to a library throw: a handler that has one is not proven clean. --callback names the functions such a call
+reaches.
 
 Exit status: 0 when no handler reaches an allocation, 1 when one does (or --boxing finds a box), 2 when the image
 cannot be read or has no handler.
@@ -85,6 +88,8 @@ def throw_helper(name):
 # this function, which is never inlined, so that the call is still there to find where the link inlined the library
 # function into the program's code.
 LIBRARY_THROW = 'kmicro_library_throw'
+LIBRARY = re.compile(r'kfun:kotlin(?:x\.cinterop)?[.#]')       # the standard library, as retarget.py finds it
+BRIDGE = re.compile(r'_kn(?:bridge|cfun)\d+$')                  # a cinterop bridge (toolchain/bridges.py)
 INSTRUCTION = re.compile(r'^\s*([0-9a-f]+):\t(\S+)[ \t]*([^\t]*)')      # address, mnemonic, operands (no comment)
 TARGET = re.compile(r'(?:^|, )([0-9a-f]+) <(.+?)(\+0x[0-9a-f]+)?>\s*$')
 CONDITION = '(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?(?:\\.[nw])?'
@@ -96,13 +101,25 @@ NO_BRANCH = re.compile('(?:bics?|bfc|bfi|bkpt)' + CONDITION)            # the ot
 WAY_OUT = re.compile(r'(?:b|tb[bh]|eret|rfe|udf|[^a-z])|\S+\tpc\b|(?:pop|ldm)\S*\t.*\bpc\}')
 
 
+def own_code(name):
+    """A function of the program's own code: a Kotlin function outside the standard library, or a cinterop bridge
+    that the link did not fold into the call of the C function. A C function of the program has no name that tells
+    it from one of the runtime."""
+    return name.startswith('kfun:') and not LIBRARY.match(name) or bool(BRIDGE.search(name))
+
+
 def library_throw_only(code):
     """The instructions of one function, [(address, mnemonic, operands)], after which the function can do nothing
     more than throw as the standard library does, as a set of indices: every way from them ends in a call of
     LIBRARY_THROW or of a throw helper, and one of them in LIBRARY_THROW. A way out of the function, a `throw` of the
-    program's own code (ThrowException) and a way that can go round for ever end otherwise: a function that never
-    returns, such as a loop that a library throw branches off, keeps what the loop does. An instruction that is not
-    known here counts as a way out, so that a mistake reports a path too many."""
+    program's own code (ThrowException), a call of its code (own_code) and a way that can go round for ever end
+    otherwise: a function that never returns, such as a loop that a library throw branches off, keeps what the loop
+    does. A call of the program's code can throw the program's exception or never return (a Kotlin function that
+    returns Nothing), and LLVM puts the cold blocks of a function one after the other, so the code after such a call
+    can be a library throw that the call never reaches. Calls of the standard library and of the runtime are taken to
+    return, and so are calls through a register: on a throw's way they make the exception and its message (a build
+    for size calls a function it calls often through a register). An instruction that is not known here counts as a
+    way out, so that a mistake reports a path too many."""
     at = {address: i for i, (address, _, _) in enumerate(code)}
     after = [[] for _ in code]                  # the instructions that can run directly after each one
     before = [[] for _ in code]
@@ -116,7 +133,7 @@ def library_throw_only(code):
             jump, goes_on, way_out = at[int(t.group(1), 16)], False, False      # Thumb-1's far branch, bl <f+0x..>
         elif b and b.group(1) in ('bl', 'blx'):                     # a call; one through a register returns too
             goes_on = bool(b.group(2)) or not thrower
-            way_out = callee == 'ThrowException'                    # the program's own throw
+            way_out = callee == 'ThrowException' or bool(callee) and own_code(callee)  # the program's throw, its code
         elif t and (b and b.group(1) == 'b' or not mnemonic.startswith('b')):   # b, beq, cbz, le; or a tail call
             jump, goes_on = at.get(int(t.group(1), 16)), not b or bool(b.group(2))
             way_out = jump is None and not thrower
@@ -156,12 +173,13 @@ def library_throw_only(code):
 def parse_disassembly(text):
     """objdump -d output -> (calls: function -> the functions it calls or tail-branches to, indirect: function ->
     number of indirect calls, start: address -> function). What a function does when it can only throw as the
-    standard library does (library_throw_only) is in neither."""
+    standard library does (library_throw_only) is not in calls; an indirect call there is counted, as the tool cannot
+    know where it goes."""
     calls, indirect, start, cur, code = {}, {}, {}, None, []
 
     def edges():
         skip = library_throw_only([c[:3] for c in code])
-        for line in (c[3] for i, c in enumerate(code) if i not in skip):
+        for i, (*_, line) in enumerate(code):
             # Kotlin names contain '<' and '>' (kotlin#<UInt-box>, <get-$companion>): take everything up to the
             # last '>' of the line, minus a +0x offset.
             # A call or tail call lands on a function's first instruction; a target inside another function
@@ -170,7 +188,8 @@ def parse_disassembly(text):
             if m and m.group(3):
                 m = None
             if m and m.group(2) != cur:
-                calls[cur].add(m.group(2))
+                if i not in skip:
+                    calls[cur].add(m.group(2))
             elif INDIRECT.search(line):
                 indirect[cur] += 1
         code.clear()
