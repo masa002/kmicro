@@ -14,13 +14,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
 
 
+# objdump's name of the architecture, for a core whose image does not say it: the ARMv8.1-M cores, whose newlib is
+# that of ARMv8-M Mainline, the ARM1176JZF-S, whose newlib is ARMv5TE, and the ARM926EJ-S, whose newlib is ARMv4T.
+MACHINES = {'thumbv8.1m.main': 'armv8.1-m.main', 'armv6kz': 'armv6kz', 'armv5e': 'armv5tej'}
+
+
 def machine(tool, options):
-    """The options that tell objdump the architecture, for an ARMv8.1-M core (KMICRO_CPU). objdump takes it from the
-    build attributes of the image, and ld.lld gives an image the attributes of the first object that has any: a
-    member of newlib, which the xPack GCC builds for ARMv8-M Mainline also for these cores. Left alone, objdump
-    shows an MVE instruction as a coprocessor instruction (ldc2) or as undefined."""
-    if tool == 'objdump' and '-m' not in options and paths.arch() == 'thumbv8.1m.main':
-        return ['-m', 'armv8.1-m.main']
+    """The options that tell objdump the architecture of the core (KMICRO_CPU) where the image says another one.
+    objdump takes it from the build attributes of the image, and ld.lld gives an image the attributes of the first
+    object that has any: a member of newlib, which the xPack GCC builds for an older architecture for these cores
+    (MACHINES). Left alone, objdump shows an MVE instruction as a coprocessor instruction (ldc2) or as undefined, and
+    an instruction that ARMv6 or ARMv5 added (ldrex, cpsid, blx, clz) as another instruction."""
+    if tool == 'objdump' and '-m' not in options and paths.arch() in MACHINES:
+        return ['-m', MACHINES[paths.arch()]]
     return []
 
 

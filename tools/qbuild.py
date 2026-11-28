@@ -37,10 +37,12 @@ usage: python tools/qbuild.py OUT.elf FILE... [-D NAME=VALUE]... [-I DIR]... [--
                raspi0: QEMU raspi0, a Raspberry Pi Zero with an ARM1176JZF-S (targets/qemu-raspi0), the default and
                the only machine for arm1176jzf-s, with the image in its RAM in the same way. QEMU gives this machine
                512 MB of memory, which a Windows host commits when the machine starts
-    --large    l475, an385, an500, an505, an547, virt, an536 and raspi0 give a program the memory of the STM32L431
-               kmicro aims at, 256 KB of flash and 64 KB of RAM: one that does not fit fails to link, and the stack
-               ends where it would end on that chip. With --large the program gets the memory of the STM32L475: 1 MB
-               of flash and 96 KB of RAM
+               versatilepb: QEMU versatilepb, an ARM Versatile/PB with an ARM926EJ-S (targets/qemu-versatilepb),
+               the default and the only machine for arm926ej-s, with the image in its RAM in the same way
+    --large    l475, an385, an500, an505, an547, virt, an536, raspi0 and versatilepb give a program the memory of
+               the STM32L431 kmicro aims at, 256 KB of flash and 64 KB of RAM: one that does not fit fails to link,
+               and the stack ends where it would end on that chip. With --large the program gets the memory of the
+               STM32L475: 1 MB of flash and 96 KB of RAM
     --run      run the image on QEMU and exit with the program's exit code (124 when it runs out of time)
     --icount   with --run: QEMU's clock is the number of instructions the program has run, one nanosecond each
                (-icount shift=0,sleep=off), not the host's clock. A timer interrupt then lands on the same
@@ -77,6 +79,7 @@ TARGETS = {   # start code and linker script, QEMU machine (and its -cpu, where 
     'virt': (ROOT / 'targets/qemu-virt', 'virt.ld', 'virt -cpu cortex-a7', ['-lnosys']),
     'an536': (ROOT / 'targets/qemu-an536', 'an536.ld', 'mps3-an536', ['-lnosys']),
     'raspi0': (ROOT / 'targets/qemu-raspi0', 'raspi0.ld', 'raspi0', ['-lnosys']),
+    'versatilepb': (ROOT / 'targets/qemu-versatilepb', 'versatilepb.ld', 'versatilepb -cpu arm926', ['-lnosys']),
 }
 # The machine a core's programs run on when --target is not given: its own where QEMU has one with this start code,
 # else the STM32L475, whose Cortex-M4F runs the code of every core below it. QEMU has no Cortex-M23: its code, ARMv8-M
@@ -87,7 +90,8 @@ _M55 = ('cortex-m55', 'cortex-m55-nomve', 'cortex-m55-nofp', 'cortex-m85', 'cort
 DEFAULT_TARGET = {'cortex-m3': 'an385', 'cortex-m7': 'an500', 'cortex-m7-sp': 'an500', 'cortex-m23': 'an505',
                   'cortex-m33': 'an505', 'cortex-m33f': 'an505', **dict.fromkeys(_M55, 'an547'),
                   **dict.fromkeys(_A7, 'virt'), 'cortex-r52': 'an536',
-                  'cortex-r5': 'an536', 'cortex-r5f': 'an536', 'arm1176jzf-s': 'raspi0'}
+                  'cortex-r5': 'an536', 'cortex-r5f': 'an536', 'arm1176jzf-s': 'raspi0',
+                  'arm926ej-s': 'versatilepb'}
 # The cores whose code each machine runs. A machine does not run code for an FPU or for instructions its core lacks.
 # And the start code is compiled for the core: its stack and null guards are written for the MPU of ARMv8-M or for the
 # one of the older cores, and on a machine with the other MPU the program runs with no guard at all.
@@ -96,7 +100,8 @@ _M4F = (*_M3, 'cortex-m4', 'cortex-m4f')
 _M33F = ('cortex-m23', 'cortex-m33', 'cortex-m33f')
 RUNS = {'l475': _M4F, 'an386': _M4F, 'an385': _M3, 'an500': (*_M4F, 'cortex-m7', 'cortex-m7-sp'), 'an505': _M33F,
         'an547': (*_M33F, *_M55), 'virt': _A7,
-        'an536': ('cortex-r52', 'cortex-r5', 'cortex-r5f'), 'raspi0': ('arm1176jzf-s',)}
+        'an536': ('cortex-r52', 'cortex-r5', 'cortex-r5f'), 'raspi0': ('arm1176jzf-s',),
+        'versatilepb': ('arm926ej-s',)}
 
 
 def qemu_machine(target):

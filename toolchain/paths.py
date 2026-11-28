@@ -51,7 +51,9 @@ KOTLIN_NATIVE_VERSION = '2.4.21'          # retarget.py reads this compiler's IR
 # An ARM core from before the Cortex names is built as ARM code: it has no Thumb-2, and its Thumb code reaches
 # neither the FPU nor the CPSR. The ARM1176JZF-S (ARMv6KZ with VFPv2) is the core kotlinc-native's own target,
 # linux_arm32_hfp, compiles for. The xPack GCC has no multilib of ARMv6: it gives this core arm/v5te/hard, ARM code
-# of ARMv5TE with VFPv2 and the hard-float calling convention, which the core runs.
+# of ARMv5TE with VFPv2 and the hard-float calling convention, which the core runs. The ARM926EJ-S (ARMv5TEJ) has
+# no FPU, and the xPack GCC has no multilib of ARMv5TE without one: it gives this core its default, '.', ARM code
+# of ARMv4T with interworking and soft float.
 _SOFT = ['-mfpu=none', '-mfloat-abi=soft']
 _FP_V81 = ['-mfpu=fp-armv8-fullfp16-d16', '-mfloat-abi=hard']
 CORES = {
@@ -96,6 +98,7 @@ CORES = {
                    'thumb/v7+fp/hard'),
     'arm1176jzf-s': ('armv6kz-none-eabihf', ['-mcpu=arm1176jzf-s', '-mfpu=vfpv2', '-mfloat-abi=hard'],
                      'arm/v5te/hard'),
+    'arm926ej-s': ('armv5e-none-eabi', ['-mcpu=arm926ej-s', *_SOFT], '.'),
 }
 DEFAULT_CPU = 'cortex-m4f'
 
@@ -129,13 +132,14 @@ def triple():
 
 def arch():
     """The architecture of the core, as in its triple: thumbv6m, thumbv7m, thumbv7em, thumbv8m.base, thumbv8m.main,
-    thumbv8.1m.main, thumbv7 for ARMv7-A, thumbv8r for ARMv8-R, and armv6kz for the ARM1176JZF-S."""
+    thumbv8.1m.main, thumbv7 for ARMv7-A, thumbv8r for ARMv8-R, armv6kz for the ARM1176JZF-S and armv5e for the
+    ARM926EJ-S."""
     return CORES[cpu()][0].split('-')[0]
 
 
 def profile():
     """The architecture profile of the core, the letter in its name: 'M', 'A' or 'R'; '' for a core from before
-    the profiles (arm1176jzf-s)."""
+    the profiles (arm1176jzf-s, arm926ej-s)."""
     name = cpu()
     return name.split('-')[1][0].upper() if name.startswith('cortex-') else ''
 

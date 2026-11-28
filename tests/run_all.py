@@ -14,7 +14,8 @@ usage: python tests/run_all.py [NAME ...] [--cpu CORE] [--kotlin] [--stress] [-v
 Each test builds its Kotlin sources with toolchain/kn.py build(), as tools/kbuild.py does (kotlinc-native runs only
 when a source or an option changed), links them with its C files and the runtime with tools/qbuild.py, runs the image
 on QEMU's STM32L475 (with --cpu, on the machine qbuild chooses for the core: the STM32L475, mps2-an385, mps2-an500,
-mps2-an505, mps3-an547, virt, mps3-an536 or raspi0; or on mps2-an386, for a test that says so) and checks:
+mps2-an505, mps3-an547, virt, mps3-an536, raspi0 or versatilepb; or on mps2-an386, for a test that says so) and
+checks:
 
 - the exit code;
 - the output, line by line against tests/expected/<name>.txt (tests/expected/<architecture>/<name>.txt, for example
@@ -210,7 +211,8 @@ TESTS = [
     Test('app', Kotlin('app', ['tests/app/app.kt']), ['tests/app/main.c'], heap=32768),
     Test('app_gc_stress_0', Kotlin('app', ['tests/app/app.kt']), ['tests/app/main.c'], heap=32768,
          defs=['KM_GC_STRESS=0', 'TEST_FEW_COLLECTIONS']),      # 0 is off (the check is skipped under --stress)
-    Test('event_loop', Kotlin('event_loop', ['tests/event_loop/event_loop.kt']), ['tests/event_loop/main.c'],
+    Test('event_loop', Kotlin('event_loop', ['tests/event_loop/event_loop.kt']),
+         ['tests/event_loop/main.c', 'support/hw.c'],
          heap=8192, tick=True),
     Test('kotlin_main', Kotlin('kotlin_main', ['tests/kotlin_main/main.kt'], dict(main=True)),
          ['targets/common/kotlin_main.c']),

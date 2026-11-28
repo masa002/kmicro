@@ -13,7 +13,7 @@ static uint32_t s_word = 7;
 
 #if defined(__ARM_ARCH_PROFILE)
 void IRQ5_Handler(void) { s_ran++; }
-#else                                                   /* QEMU raspi0 */
+#elif defined(__ARM_FEATURE_LDREX)                      /* QEMU raspi0; versatilepb has no exclusives */
 void IRQ29_Handler(void)
 {
     *(volatile uint32_t *)0x20215044 = 0;               /* AUX_MU_IER: the mini UART stops asking */
