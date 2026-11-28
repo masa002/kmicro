@@ -6,12 +6,12 @@ are numbered. The open problems are the [issues](https://github.com/masa002/kmic
 ## 0.3.0 (unreleased)
 
 kmicro builds for the ARMv8.1-M cores (Cortex-M55 and M85) and, for the first time, for cores outside the M
-profile: Cortex-A and Cortex-R cores, and two ARM cores from before the Cortex names, the ARM1176JZF-S and the
-ARM926EJ-S, all tested on QEMU. `WeakReference`, `createCleaner` and `GC.lastGCInfo` work, and so do `errno`,
-`usleep`, `sleep` and `time` of `platform.posix` and the getters of the GC tuning properties. A new tool, insn_check,
-checks that an image holds only instructions of its core, and the tools that check an image report more than before.
-The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported compiler is still Kotlin/Native
-2.4.21.
+profile: Cortex-A and Cortex-R cores, and ARM cores from before the Cortex names, the ARM1176JZF-S, the ARM926EJ-S
+and code for the ARM7TDMI, all tested on QEMU. `WeakReference`, `createCleaner` and `GC.lastGCInfo` work, and so do
+`errno`, `usleep`, `sleep`, `time` and `gettimeofday` of `platform.posix` and the getters of the GC tuning
+properties. A new tool, insn_check, checks that an image holds only instructions of its core, and the tools that
+check an image report more than before. The problems that 0.2.1 listed as open (#213 to #238) are fixed. The
+supported compiler is still Kotlin/Native 2.4.21.
 
 ### What a build script or a board has to change
 
@@ -34,10 +34,12 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
   is left out of the report, such as the exception of `digitToInt()`, of `Duration` or of `nativeHeap.alloc` when
   the arena is full (#315, #335); a `throw` in the program's own code is still reported. An instruction is left out
   only when every way from it ends in such a throw: a loop on the way, as a firmware's main loop that a
-  `digitToInt()` branches off, is reported (#364). isr_check does not see a `catch`: a library exception that a
-  handler catches itself still allocates, and it is left out of the report (#367,
-  [docs/writing-kotlin.md](docs/writing-kotlin.md)). The jump of a `switch` in ARM code is no indirect call (#328),
-  and a vector table at the start of the code section (`--vectors .text`) ends at the first function (#251).
+  `digitToInt()` branches off, is reported (#364), and so is a call of the program's own code there, which can
+  throw the program's exception or never return; a call through a register on such a way is counted with the
+  handler's indirect calls (#379). isr_check does not see a `catch`: a library exception that a handler catches
+  itself still allocates, and it is left out of the report (#367, [docs/writing-kotlin.md](docs/writing-kotlin.md)).
+  The jump of a `switch` in ARM code is no indirect call (#328), and a vector table at the start of the code section
+  (`--vectors .text`) ends at the first function (#251).
 - **kbuild** misread a kotlinc-native option typed as for kotlinc-native, without `--kotlinc` or with one
   `--kotlinc` for an option and its value; it now stops with an error that shows the working command line (#246,
   #266, #345). Each word goes through its own `--kotlinc` (`--kotlinc -language-version --kotlinc 2.3`, or
@@ -51,7 +53,8 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
   `.text`, now fails the link with `undefined hidden symbol: __start_km_init`, where `kt_init_all()` skipped the
   table without a word (#370). Do not `KEEP` it ([docs/porting.md](docs/porting.md)). Linkers other than ld.lld were
   not tried. In a program that uses `Random`, `kt_init_all()` calls the board's `kmicro_random_seed()`, so call it
-  after the board code that the hook needs; it takes no native memory (#362).
+  after the board code that the hook needs; it takes no native memory (#362). It finds the struct types of a `.def`
+  file under the package that cinterop gives the file, also for a name with dots or a `package:` line (#348).
 - **The uncaught-exception report** prints what stock `printStackTrace()` prints: each suppressed exception with its
   causes, then the causes, and a class's own `toString()` (#257). It prints at most 16 exceptions in all, where it
   printed 8 of a cause chain, and a line says where a trace or the report was cut (#334); `-D KM_TRACE_MAX=N` and
@@ -63,11 +66,12 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
 - **`runtime/kmicro.h`** includes the new `runtime/km_cpu.h` (#212). No board hook is new, and some have more
   callers. `kmicro_time_ns()` also times each collection once `GC.lastGCInfo` was read (#269), and `usleep` and
   `sleep` wait on it, so it must go on where they are called: a clock that counts timer interrupts stands still in an
-  interrupt handler and with interrupts masked (#357). `kmicro_wall_time_ns()` also gives newlib's `time()` and
-  `gettimeofday()`, from C too, through a weak `_gettimeofday` of the runtime, which fails with `ENOSYS` on a board
-  without the hook (#366). `kmicro_random_seed()` is called by `kt_init_all()` (above). The runtime's `usleep`,
-  `sleep`, `_gettimeofday` and `__errno_location` are weak: a board's own takes their place. `kmicro_gc()` runs the
-  actions of the Cleaners it found dead after its collection (#231).
+  interrupt handler and with interrupts masked (#357, #380). `kmicro_wall_time_ns()` also gives newlib's `time()`
+  and `gettimeofday()`, from C too, through a weak `_gettimeofday` of the runtime, which takes a null `timeval`,
+  gives the `timezone` UTC and fails with `ENOSYS` on a board without the hook (#366, #380). `kmicro_random_seed()`
+  is called by `kt_init_all()` (above). The runtime's `usleep`, `sleep`, `_gettimeofday` and `__errno_location` are
+  weak: a board's own takes their place. `kmicro_gc()` runs the actions of the Cleaners it found dead after its
+  collection (#231).
 - **difftest:** `ulp N` counts the values of the type between two numbers on their bit patterns (#241). The host
   programs are built once for every core, in `build/diff/host`, and again when the compiler changes (#262, #312).
   The line that kmicro's report prints under a trace it cut is no difference (#365).
@@ -97,8 +101,10 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
   - ARM cores from before the Cortex names, built as ARM code: `arm1176jzf-s` (ARMv6KZ with VFPv2, the core of the
     first Raspberry Pi) on QEMU `raspi0` (`--target raspi0`, a Raspberry Pi Zero: the vectors at VBAR, MMU guards,
     the interrupt controller of the BCM2835; #352, #369), and `arm926ej-s` (ARMv5TEJ, no FPU) on QEMU `versatilepb`
-    (`--target versatilepb`: the vectors at 0xFFFF0000, MMU guards, the PL190; #375). Their newlib and libgcc are
-    the xPack GCC's of ARMv5TE with VFPv2 and of ARMv4T with soft float: it has no multilib of ARMv6.
+    (`--target versatilepb`: the vectors at 0xFFFF0000, MMU guards, the PL190; #375). `arm7tdmi` (ARMv4T) builds
+    the code of the ARM7TDMI, which runs on the TI925T of `versatilepb` (`--target versatilepb-ti925t`, the
+    default for it): QEMU has no ARM7 core (#378). The xPack GCC has no multilib of ARMv6: the ARM1176JZF-S links
+    the newlib and libgcc of ARMv5TE with VFPv2, the other two those of ARMv4T with soft float.
 - On a Cortex-A or R core the runtime masks interrupts through the CPSR and knows a handler by the mode (#212). A
   board's interrupt entry must call the handler without leaving IRQ mode. The QEMU start code calls `IRQ0_Handler` to
   `IRQ99_Handler` from a table in a section `.irq_handlers`, which isr_check reads as a table of handlers
@@ -108,7 +114,9 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
   one on the ARM cores from before the Cortex names.
 - The runtime and `support/hw.c` compile for the ARM cores from before the Cortex names (ARM11, ARM9, ARM7), with
   the interrupt mask and the atomics they need (#327), and frames.py and isr_check read ARM code (#328). None of
-  these cores has run on a board, and the other ARM11, ARM9 and ARM7 cores are no entries.
+  these cores has run on a board. An ARM7TDMI itself was not run either: it has no CP15, so no MMU, no guards and
+  no wait for an interrupt, and its vectors are at address 0; a board with one needs start code of its own. The
+  other ARM11, ARM9 and ARM7 cores are no entries.
 
 ### New in the runtime
 
@@ -126,12 +134,14 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
   `minHeapBytes` and `maxHeapBytes` the heap, `pauseOnTargetHeapOverflow` true, and `regularGCInterval` what
   `Duration.INFINITE` gives. The setters, `heapTriggerCoefficient` and `targetHeapUtilization` still stop the
   program.
-- **`platform.posix`** has more of what a program calls (#356, #357, #366): `errno` and `set_posix_errno` are
-  newlib's errno, which the C functions set and `strerror` explains; `usleep` and `sleep`, which newlib does not
-  have, are the runtime's and wait on `kmicro_time_ns`; `time` gives the board's wall clock and writes the 4 bytes of
-  the klib's `time_t`. Before, `errno`, `usleep` and `sleep` did not link, and `time` returned -1, or wrote 8 bytes
-  where the klib has 4. The klib is made for glibc: its other functions with a `time_t` read or write the wrong
-  bytes, and most of its `E...` constants are not newlib's numbers ([docs/kotlin-support.md](docs/kotlin-support.md)).
+- **`platform.posix`** has more of what a program calls (#356, #357, #366, #380): `errno` and `set_posix_errno`
+  are newlib's errno, which the C functions set and `strerror` explains; `usleep` and `sleep`, which newlib does not
+  have, are the runtime's and wait on `kmicro_time_ns`; `time` and `gettimeofday` give the board's wall clock and
+  write the klib's `time_t` and `timeval`, whose `time_t` has 32 bits where newlib's has 64. Before, `errno`,
+  `usleep` and `sleep` did not link, and `time` and `gettimeofday` returned -1, or wrote past the klib's struct
+  where the C library had a clock. The klib is made for glibc: its other functions with a `time_t` read or write the
+  wrong bytes, and most of its `E...` constants are not newlib's numbers;
+  [docs/kotlin-support.md](docs/kotlin-support.md) names those that are (#376).
 - **A catch reads the call-site table once** (#293): from the throw to the catch, 3,379 instructions instead of
   7,687 in the selftest, and 2,286 instead of 2,769 in a small program (cortex-m4f).
 - **An interrupt handler may be the first** to classify a character above U+007F (#281) and, after `kt_init_all()`,
@@ -141,30 +151,25 @@ The problems that 0.2.1 listed as open (#213 to #238) are fixed. The supported c
 
 - **Runtime and build:** `--init-all` left out `@ThreadLocal` globals and objects, so a handler's first use of one
   stopped the program (#217); a member function named `main()` was taken for the program's `fun main()` (#223);
-  the uncaught-exception report left out the suppressed exceptions (#257). `kt_init_all()` missed the struct
-  companions of a `.def` file whose package cinterop reads otherwise than kn.py did (a name with dots, `package:`;
-  #348), took native memory at boot (#362), skipped its table without a word under a linker script that moved it
-  (#370), and with Kotlin 2.5 did not create the thread-local state of the library (#377); kbuild kept a stale klib
-  for a `.def` file whose `headers` or `compilerOpts` line has `:` or a blank after the key (#363).
+  the uncaught-exception report left out the suppressed exceptions (#257); kbuild kept a stale klib when a header
+  of a `.def` file changed and its `headers` or `compilerOpts` line had `:` or a blank after the key (#363), a
+  folder in double quotes, or the file began with the line `---` (#381).
 - **Tools:** frames.py missed frames of a computed size (#222), a constant taken from sp as a negative number
-  (#311) and GCC's `alloca()` in a loop (#347), counted an argument area once for every call and missed a push after
-  the prologue (#355); isr_check missed the boxes that LTO inlined (#240), failed handlers that use native memory
-  (#315), `digitToInt()` or `Duration` (#335), gave no `LAZY` line for `@ThreadLocal` globals (#346), left out the
-  whole of a function whose loop branches off to a library throw (#364), and read the code after a vector table at
-  the start of `.text` as vectors (#251); kbuild misread a kotlinc-native option typed with its value (#246, #266,
+  (#311), GCC's `alloca()` in a loop (#347), and a push after the prologue or a store that moves sp (#355);
+  isr_check missed the boxes that LTO inlined (#240), failed handlers that use native memory (#315), `digitToInt()`
+  or `Duration` (#335), gave no `LAZY` line for `@ThreadLocal` globals (#346), and read the code after a vector table
+  at the start of `.text` as vectors (#251); kbuild misread a kotlinc-native option typed with its value (#246, #266,
   #345) and stopped with a `UnicodeEncodeError` on Windows when its output went into a pipe (#280); gen_regs.py
   wrote wrong values for `LL` constants and for a macro inside an expression, and took the last of two definitions
   under `#if` and `#else` (#214, #290); symbolize.py showed `?` for a function without a size (#245); irstat.py cut
   Kotlin names (#274); `missing_natives.py --check --ir` listed the cinterop bridges as missing (#253); paths.py
   took a downloaded archive for the tool (#242), and its error for a path that Java cannot take now says what works
   (#250); difftest `ulp N` compared printed digits (#241), and difftest kept the host program of another compiler
-  (#312) and took the line under a cut trace for a difference (#365).
+  (#312).
 - **Documentation:** the allocations that hide in a handler: `ULong` equality and `x++` at the end of a `when`
   branch (#317), the open-ended range of an unsigned type, a range passed to a function, `maxOf` on two `Duration`s
   and an enum that a C function returns (#354); Regex and a fragmented heap, with a collection as the remedy
-  (#316); the number of tests that run on `mps2-an386` (#260); a library exception that a handler catches still
-  allocates, and isr_check does not see the catch (#367); the `E...` constants that glibc and newlib share, and the
-  count of missing_natives.py (#376).
+  (#316); the number of tests that run on `mps2-an386` (#260).
 
 ### New in the tools
 
@@ -186,19 +191,23 @@ The supported compiler stays Kotlin/Native 2.4.21; the changes for 2.5 leave wha
 take the class, #259), retarget.py finds its hexadecimal parser (#289), run_all has the outputs that 2.5 changes in
 `tests/expected/kotlin-2.5` (#291), difftest builds its host program again when the compiler changes (#312), and
 `kt_init_all()` also creates the thread-local state that the standard library of 2.5 gives its objects (#377).
-With 2.5.0-RC, run_all and the unit tests passed at #313. In a run of CI started by hand on main at #335 with
-2.5.0-RC2 (run 46106657532), run_all passed 103 of its 105 tests; the two that failed, `isr_init_all_library` and
-`isr_init_all_library_size`, stopped with the first-use panic of a handler, which #377 removes. Under 2.5 the
-isr_check step of four handler tests then fails: the link inlines the first-use call into the handler, and isr_check
-follows the path of a failed initialiser into `StaticInitializationFailure`; that change of isr_check is not in main
-yet. [docs/roadmap.md](docs/roadmap.md#kotlin-25) lists what the change to 2.5 still needs (#313), and
+isr_check takes `StaticInitializationFailure`, the function of 2.5 that throws for an initialiser that failed, for
+a throw helper, as it takes `ThrowFileFailedToInitializeException` of 2.4.21 (#382). With 2.5.0-RC, run_all and the
+unit tests passed at #313. In a run of CI started by hand on main at #335 with 2.5.0-RC2 (run 46106657532), run_all
+passed 103 of its 105 tests; the two that failed, `isr_init_all_library` and `isr_init_all_library_size`, stopped
+with the first-use panic of a handler. With #377 and #382 six handler tests (`isr_init_all`,
+`isr_init_all_library`, `isr_init_all_library_size`, `isr_init_all_structs`, `isr_init_all_boot` and `isr_chars`)
+pass with their checks with 2.5.0-RC, run by hand on the default core, cortex-m0plus and cortex-m33.
+PLACEHOLDER: the result of the final CI run with 2.5.0-RC2 goes here.
+[docs/roadmap.md](docs/roadmap.md#kotlin-25) lists what the change to 2.5 still needs (#313), and
 [a note](docs/research/R_arm32_target.md) says where the compiler's 32-bit ARM target stands (#256).
 
 ### Tests and CI
 
-- CI runs run_all for cortex-m55, cortex-a7, cortex-r52, arm1176jzf-s and arm926ej-s too, twelve cores besides the
-  default one (#235, #249, #271, #352, #375), with insn_check in each Cortex-M job (#278). The weekly run also runs
-  difftest for cortex-m0plus, cortex-m33 and cortex-m55 (#318), and a push to main no longer cancels it (#344).
+- CI runs run_all for cortex-m55, cortex-a7, cortex-r52 and arm926ej-s too, on every pull request eleven cores
+  besides the default one (#235, #249, #271, #375), with insn_check in each Cortex-M job (#278); arm1176jzf-s and
+  arm7tdmi run in the weekly run and in a run started by hand (#352, #378, #383). The weekly run also runs difftest
+  for cortex-m0plus, cortex-m33 and cortex-m55 (#318), and a push to main no longer cancels it (#344).
 - The tests take their periodic interrupt from the target's `tick.h` (#218).
 - New run_all tests: `weak_reference` (in the place of `natives_weak_reference`), `isr_weak`, `cleaner`, `cleaners`,
   `cleaner_memory`, `cleaner_slots`, `cleaner_init`, `gc_info`, `isr_chars`, `isr_atomics`, `isr_throw_new`,
@@ -216,23 +225,19 @@ yet. [docs/roadmap.md](docs/roadmap.md#kotlin-25) lists what the change to 2.5 s
   Windows by hand.
 - Hosts: Windows and Linux x64, both in CI. macOS is untested.
 - Cores: run_all passes in CI for cortex-m0plus, cortex-m3, cortex-m4, cortex-m4f, cortex-m7, cortex-m23,
-  cortex-m33, cortex-m33f, cortex-m55, cortex-a7, cortex-r52, arm1176jzf-s and arm926ej-s on QEMU; the other
-  entries were run by hand, as [docs/roadmap.md](docs/roadmap.md#targets) says for each. Code for a core without a
-  QEMU target of its own runs on another core of its profile: the Cortex-M0, M0+, M1 and M4 on the Cortex-M4F, the
-  Cortex-M23 on the Cortex-M33, the Cortex-M85 on the Cortex-M55, the Cortex-A5, A8, A9 and A15 on the Cortex-A7,
-  the Cortex-R5 on the Cortex-R52. No board but the STM32L431 of
+  cortex-m33, cortex-m33f, cortex-m55, cortex-a7, cortex-r52, arm926ej-s, arm1176jzf-s and arm7tdmi on QEMU; the
+  other entries were run by hand, as [docs/roadmap.md](docs/roadmap.md#targets) says for each. Code for a core
+  without a QEMU target of its own runs on another core of its profile: the Cortex-M0, M0+, M1 and M4 on the
+  Cortex-M4F, the Cortex-M23 on the Cortex-M33, the Cortex-M85 on the Cortex-M55, the Cortex-A5, A8, A9 and A15 on
+  the Cortex-A7, the Cortex-R5 on the Cortex-R52, the ARM7TDMI on the TI925T. No board but the STM32L431 of
   [a run recorded before 0.1.0](examples/selftest/stm32l431-report.txt).
 - Suites: 111 run_all tests, on the default core also with a collection at every allocation; 51 difftest programs,
-  the same way, and once a week for cortex-m0plus, cortex-m33 and cortex-m55; 294 tool tests.
+  the same way, and once a week for cortex-m0plus, cortex-m33 and cortex-m55; 309 tool tests.
 
 ### Known issues
 
 - The board times in the README are from a runtime older than 0.1.0; the run has not been repeated (#111).
 - Kotlin 2.5 is not supported yet (#149, above).
-- isr_check leaves out a call of a function of the program that never returns when a library throw follows it in
-  the code, and with it what that function allocates (#371).
-- `gettimeofday` of `platform.posix` writes 4 bytes past the caller's `timeval` (#372).
-- kbuild keeps a stale klib for a `.def` file with a quoted `-I` folder, or one whose first line is `---` (#374).
 
 ## 0.2.1 (2026-11-16)
 
