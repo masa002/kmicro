@@ -275,6 +275,10 @@ TESTS = [
     Test('isr_init_all_library_size', Kotlin('interrupts', INTERRUPTS.srcs, dict(INTERRUPTS.opts, size=True)),
          ['tests/interrupts/main.c'], exit=0, case={'TEST_LIBRARY': 1}, tick=True, checks=[NO_ALLOC]),
     isr('isr_init_all_structs', 'TEST_STRUCTS', exit=0, checks=[NO_ALLOC]),
+    # (the start code of the QEMU targets has a seed hook: -D renames it, and the runtime's default, so that the
+    # driver's own hook counts the calls)
+    isr('isr_init_all_boot', 'TEST_BOOT', exit=0, defs=['kmicro_random_seed=km_qemu_random_seed'],
+        checks=[NO_ALLOC]),
     isr('isr_throw', 'TEST_THROW', exit=0, checks=[NO_ALLOC]),
     isr('isr_throw_new', 'TEST_THROW_NEW', checks=[Check('isr_check', ['tools/isr_check.py', '{elf}'], exit=1)]),
     isr('isr_chars', 'TEST_CHARS', exit=0, checks=[NO_ALLOC]),

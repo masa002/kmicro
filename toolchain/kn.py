@@ -576,11 +576,14 @@ def root_classes(ll_text):
 
 # The objects of the standard library that kt_init_all() creates with the package's own globals, when the program
 # uses them: what cinterop pointers and native memory, range checks on unsigned values, Random and Duration need.
-# Their first use allocates, so an interrupt handler must not be the first to use them, and their initialisers do
-# nothing else: no clock, no thread. (The rest of the standard library is left to its first use: some of its objects
-# cannot be created at boot, as the one that asks for the thread's id.)
+# Their first use allocates, so an interrupt handler must not be the first to use them. Their initialisers allocate
+# Kotlin objects, no native memory, and one does more: Random.Default reads its seed, which retarget.py takes from
+# the board's kmicro_random_seed(), so kt_init_all() calls that hook. No clock, no thread. EmptyCString is left out:
+# it takes a block of native memory for `"".cstr`, which is not for a handler. (The rest of the standard library is
+# left to its first use: some of its objects cannot be created at boot, as the one that asks for the thread's id.)
 LIBRARY_GLOBALS = ('kotlin.native.internal.NativePtr', 'kotlinx.cinterop.', 'kotlin.ranges.UIntRange',
                    'kotlin.ranges.ULongRange', 'kotlin.random.', 'kotlin.time.Duration', 'kotlin.time.DurationUnit')
+LIBRARY_LEFT_OUT = ('kotlinx.cinterop.EmptyCString',)
 INIT_TABLE = 'km_init'                         # the section of the table; a C name, so the linker defines its ends
 
 
@@ -595,14 +598,15 @@ def klib_package(klib):
 
 def library_globals(ll_text, packages=()):
     """[(function, state, initialiser, class)] of the first-use calls the module makes for the globals of
-    LIBRARY_GLOBALS and of `packages` (the cinterop packages of the program: the companion of a C struct), as
-    add_init_all() reads the package's own."""
+    LIBRARY_GLOBALS (but LIBRARY_LEFT_OUT) and of `packages` (the cinterop packages of the program: the companion of
+    a C struct), as add_init_all() reads the package's own."""
     names = '|'.join(re.escape(n) + (r'[^"]*' if n.endswith('.') else '') for n in
                      (*LIBRARY_GLOBALS, *(p + '.' for p in packages)))
-    return sorted(set(re.findall(
+    left_out = {f'@"state_global${n}"' for n in LIBRARY_LEFT_OUT}
+    return sorted({t for t in re.findall(
         r'call void @(CallInitGlobalPossiblyLock|kmicro_init_global)\(ptr noundef (@"state_global\$(?:' + names
         + r')"), ptr noundef (@"kfun:[^"]*\$init_global[^"]*")((?:, ptr noundef (?:null|@"kclass:[^"]*"))?)\)',
-        ll_text)), key=lambda t: t[1])
+        ll_text) if t[1] not in left_out}, key=lambda t: t[1])
 
 
 def init_table(ll_text, library):

@@ -22,6 +22,7 @@ int32_t weak_rounds(int32_t rounds);    /* weak.kt: makes objects only a WeakRef
 int32_t weak_taken(void);               /* weak.kt: the objects the handler got */
 int32_t classify(int32_t n);            /* chars.kt: the classes of a character, some above U+007F */
 int32_t library_in_handler(int32_t address, int32_t n);    /* library.kt: objects of the standard library */
+int32_t cstr_size(int32_t n);           /* library.kt: the bytes of the C string of n letters */
 int32_t structs_in_handler(int32_t n);  /* structs.kt: the struct types of the .def files */
 int32_t throw_in_handler(void);         /* throwing.kt: throws and catches an exception that already exists */
 int32_t throw_in_thread(int32_t n);     /* throwing.kt: throws and catches n new exceptions; returns the good ones */

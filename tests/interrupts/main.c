@@ -17,6 +17,25 @@
 static volatile int s_done, s_ticks, s_handled;
 static int32_t s_word = 1234;            /* TEST_LIBRARY: read by Kotlin through a pointer made of its address */
 
+#if defined(TEST_BOOT)
+/* The board's seed hook, which counts its calls. The start code of the QEMU targets has one too: this test compiles
+ * every C file with -D kmicro_random_seed=km_qemu_random_seed, which gives that one, and the runtime's default, a
+ * name that the Kotlin code does not call. */
+#undef kmicro_random_seed
+static volatile int s_seeds;
+uint64_t kmicro_random_seed(void);
+uint64_t kmicro_random_seed(void)
+{
+    s_seeds++;
+    return 0x2545F4914F6CDD1Du;
+}
+void *Kotlin_interop_malloc(int64_t size, int32_t align);   /* runtime/interop.c: native memory */
+void Kotlin_interop_free(void *ptr);
+#ifndef KM_INTEROP_BYTES
+#define KM_INTEROP_BYTES 1024u                                /* the runtime's default */
+#endif
+#endif
+
 void TICK_HANDLER(void)
 {
     s_ticks++;
@@ -45,7 +64,7 @@ void TICK_HANDLER(void)
     copy_read();
 #elif defined(TEST_WEAK)
     weak_read();
-#elif defined(TEST_LIBRARY)
+#elif defined(TEST_LIBRARY) || defined(TEST_BOOT)
     if (s_ticks <= 5) s_handled += library_in_handler((int32_t)(intptr_t)&s_word, s_ticks);
     if (s_ticks == 5) s_done = 1;
 #elif defined(TEST_ATOMICS)
@@ -190,6 +209,33 @@ int main(void)
     kmicro_put_int((int32_t)(b.alloc_count - a.alloc_count));
     kmicro_puts("\n");
     return s_handled == 25 && b.alloc_count == a.alloc_count ? 0 : 1;
+#elif defined(TEST_BOOT)
+    (void)a;
+    (void)b;
+    int seeds_before = s_seeds;         /* nothing has used kotlin.random yet */
+    kt_init_all();                      /* creates Random.Default, which takes its seed from the hook */
+    int seeds_init = s_seeds;
+    void *all = Kotlin_interop_malloc(KM_INTEROP_BYTES - 8, 8);   /* the whole native memory: none of it is taken */
+    Kotlin_interop_free(all);
+    tick_start(RVR);
+    wait_for_handler();                 /* the handler uses Random, native memory and the rest of library.kt */
+    int32_t empty = cstr_size(0);       /* "".cstr: EmptyCString is created now */
+    int ok = seeds_before == 0 && seeds_init == 1 && s_seeds == 1 && all != 0 && s_handled == 25 && empty == 1;
+    kmicro_puts("seed hook calls: ");
+    kmicro_put_int(seeds_before);
+    kmicro_puts(" before kt_init_all, ");
+    kmicro_put_int(seeds_init);
+    kmicro_puts(" after it, ");
+    kmicro_put_int(s_seeds);
+    kmicro_puts(" after the handler used Random; native memory after kt_init_all: ");
+    kmicro_puts(all ? "all free" : "taken");
+    kmicro_puts("; handler checks ");
+    kmicro_put_int(s_handled);
+    kmicro_puts(" of 25; \"\".cstr is ");
+    kmicro_put_int(empty);
+    kmicro_puts(" byte");
+    kmicro_puts(ok ? "  OK\n" : "  BROKEN\n");
+    return !ok;
 #elif defined(TEST_STRUCTS)
     kt_init_all();                      /* with the companions of the struct types of the .def files */
     kmicro_stats(&a);
