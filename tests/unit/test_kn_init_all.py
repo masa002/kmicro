@@ -205,6 +205,48 @@ class InitAll(unittest.TestCase):
                       ''.join(lines))
         self.assertIn('  call void @kmicro_init_global(ptr %state, ptr %init, ptr %class)', lines)
 
+    def test_thread_locals_of_the_library(self):
+        # Kotlin/Native 2.5: a class of the standard library has a thread-local state beside its state, created after
+        # it, and Random.Default uses `defaultRandom`, a @ThreadLocal global of a file of kotlin.random that has no
+        # other global (the first argument is null). Their entries have the thread-local state in the second field,
+        # the others null there, and the table is walked twice, the ordinary globals first. A thread-local global
+        # whose other state the table does not create is left to its first use.
+        ir = LIBRARY_IR.replace('@CallInitGlobalPossiblyLock(', '@kmicro_init_global(').replace(
+            '.$init_global#internal")\n', '.$init_global#internal", ptr noundef @"kclass:any")\n') + function(
+            'kotlin.random.Random.Default#nextInt(kotlin.Int){}kotlin.Int',
+            '  call void @kmicro_init_thread_local(ptr noundef null, '
+            'ptr noundef @"state_thread_local$kotlin.random$/src/Random.kt", '
+            'ptr noundef @"kfun:kotlin.random.$init_thread_local$Random.kt#internal", ptr noundef null)\n',
+            '  call void @kmicro_init_thread_local(ptr noundef @"state_global$kotlin.ranges.UIntRange", '
+            'ptr noundef @"state_thread_local$kotlin.ranges.UIntRange", '
+            'ptr noundef @"kfun:kotlin.ranges.UIntRange.$init_thread_local#internal", ptr noundef @"kclass:any")\n',
+            '  call void @kmicro_init_thread_local(ptr noundef @"state_global$kotlin.random$/src/Other.kt", '
+            'ptr noundef @"state_thread_local$kotlin.random$/src/Other.kt", '
+            'ptr noundef @"kfun:kotlin.random.$init_thread_local$Other.kt#internal", ptr noundef null)\n')
+        lines = kn.add_init_all(ir, 'drv')
+        self.assertIn('@"km_init.local$kotlin.random$/src/Random.kt" = internal constant { ptr, ptr, ptr, ptr } '
+                      '{ ptr null, ptr @"state_thread_local$kotlin.random$/src/Random.kt", '
+                      'ptr @"kfun:kotlin.random.$init_thread_local$Random.kt#internal", ptr null }, section "km_init", '
+                      'align 4, !associated !{ptr @"state_thread_local$kotlin.random$/src/Random.kt"}', lines)
+        self.assertIn('@"km_init.local$kotlin.ranges.UIntRange" = internal constant { ptr, ptr, ptr, ptr } '
+                      '{ ptr @"state_global$kotlin.ranges.UIntRange", '
+                      'ptr @"state_thread_local$kotlin.ranges.UIntRange", '
+                      'ptr @"kfun:kotlin.ranges.UIntRange.$init_thread_local#internal", ptr @"kclass:any" }, '
+                      'section "km_init", align 4, !associated !{ptr @"state_thread_local$kotlin.ranges.UIntRange"}',
+                      lines)
+        self.assertIn('@"km_init$kotlin.ranges.UIntRange" = internal constant { ptr, ptr, ptr, ptr } '
+                      '{ ptr @"state_global$kotlin.ranges.UIntRange", ptr null, '
+                      'ptr @"kfun:kotlin.ranges.UIntRange.$init_global#internal", ptr @"kclass:any" }, '
+                      'section "km_init", align 4, !associated !{ptr @"state_global$kotlin.ranges.UIntRange"}', lines)
+        self.assertNotIn('Other.kt', '\n'.join(lines))
+        globals_walk = lines.index('  call void @kmicro_init_global(ptr %g.state, ptr %g.init, ptr %g.class)')
+        locals_walk = lines.index('  call void @kmicro_init_thread_local(ptr %l.state, ptr %l.local, ptr %l.init, '
+                                  'ptr %l.class)')
+        self.assertLess(globals_walk, locals_walk)
+        self.assertLess(locals_walk, lines.index('own:'))
+        # 2.4.21 has no such global in these packages: its entries keep three fields, and one walk
+        self.assertIn('{ ptr, ptr, ptr } ', '\n'.join(kn.add_init_all(LIBRARY_IR, 'drv')))
+
     def test_klib_package(self):
         # the package is the one in the klib's manifest, which cinterop writes in this shape: for uart.driver.def
         # without a package line it is driver.uart (the name backwards), for `package: hw.board` it is hw.board

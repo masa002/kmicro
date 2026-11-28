@@ -49,6 +49,10 @@ are gone, because it does that in Kotlin now, and six array accessors that the r
   ([runtime/init_cxx.cpp](../runtime/init_cxx.cpp)), and retarget.py, `--init-all` and isr_check know both.
 - The standard library's `HexStringParser` moved from `kotlin.native.internal` to `kotlin.text`; retarget.py finds
   it under both names.
+- A first use of a class of the standard library creates its state and then, with the thread-local form of the
+  call, a thread-local state of it, and `Random.Default` takes its numbers from `defaultRandom`, a `@ThreadLocal`
+  global of a file of `kotlin.random` (2.4.21: the object `NativeRandom`). `--init-all` takes these thread-local
+  calls of the standard library into its table too, so that `kt_init_all()` makes both parts at boot.
 - The constructor of `Throwable` stays a function of its own in more programs. That showed a defect in how a
   stack trace leaves the constructor's frame out, which a 2.4.21 program could meet too; it is fixed.
 - A failed initializer throws `kotlin.ExceptionInInitializerError` (2.4.21:
