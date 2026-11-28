@@ -19,7 +19,8 @@ A function with a variable-length array or alloca() takes more than its prologue
 it runs. It is listed first, with a `+` after the bytes of its prologue. So is a function with a loop that takes
 stack on every pass, as GCC's alloca() of constant size inside a loop does: frames.py follows the branches of each
 function and finds an instruction that takes a constant on a way back to itself along which more is taken than
-given back.
+given back. The ways through the table of a `switch` (tbb, tbh, ldr pc) are not followed: an alloca in a loop that
+goes through one of its cases is counted for one pass.
 """
 import argparse
 import re
@@ -202,6 +203,19 @@ def stops(op, args):
     return None
 
 
+def branch(op, args):
+    """'always' for a branch that does not go on behind it (b, b.w, ARMv8.1-M's `le <start>`), 'conditional' for one
+    that can (bne, cbz; `le lr, <start>` and `letp`, which go back while lr is not 0; `wls lr, rN, <end>` and `wlstp`,
+    which go over the loop when rN is 0); None for an instruction that is no branch."""
+    b = BRANCH.match(op)
+    if b:
+        return 'conditional' if b.group(1) else 'always'
+    o = op.split('.')[0]
+    if o in ('cbz', 'cbnz', 'letp', 'wls', 'wlstp') or o == 'le' and args.startswith('lr,'):
+        return 'conditional'
+    return 'always' if o == 'le' else None
+
+
 def written(op, args, a):
     """The registers an instruction writes: its first operand; both of ldrd and umull; the list of a pop or ldm."""
     if op.startswith(('ldrd', 'ldrexd', 'umull', 'smull', 'umlal', 'smlal', 'vmov')):
@@ -212,10 +226,11 @@ def written(op, args, a):
 
 
 def branch_target(rest, name):
-    """The address a branch of function `name` goes to, from its operands (`8000010 <f+0xc>`, `r0, 8000010 <f+0xc>`);
-    None when it goes to another function. Kotlin names contain '<', '>', '+' and ';': the label is all of the text
-    between the first '<' and the last '>', and is the function's name, alone or with an offset."""
-    m = re.match(r'^(?:\w+, )?([0-9a-f]+) <(.+)>$', rest.strip())
+    """The address a branch of function `name` goes to, from its operands (`8000010 <f+0xc>`, `r0, 8000010 <f+0xc>`,
+    `lr, r2, 8000030 <f+0x30>`); None when it goes to another function. Kotlin names contain '<', '>', '+' and ';':
+    the label is all of the text between the first '<' and the last '>', and is the function's name, alone or with an
+    offset."""
+    m = re.match(r'^(?:\w+, )*([0-9a-f]+) <(.+)>$', rest.strip())
     if m and (m.group(2) == name or m.group(2).startswith(name + '+0x')
               and re.fullmatch(r'[0-9a-f]+', m.group(2)[len(name) + 3:])):
         return int(m.group(1), 16)
@@ -225,7 +240,9 @@ def branch_target(rest, name):
 def grows(name, insns, words):
     """Whether a loop of the function takes stack on every pass: an instruction that takes a constant (sub sp, #N;
     add sp, rN with a negative number) lies on a way back to itself along which more is taken than given back. An
-    instruction that sets sp anew (mov sp, r7) cuts every way through it. words: the literal pools."""
+    instruction that sets sp anew (mov sp, r7) cuts every way through it. Only a function that sets sp from a register
+    somewhere is looked at. One in which sp moves under a condition (subeq sp, sp, #8; addeq sp, #8 in an IT block)
+    is not followed, and is reported: that is the safe side. words: the literal pools."""
     if not any(rest.startswith('sp,') and not (CONSTANT_STEP.match(op) and CONSTANT.match(rest))
                for _, op, rest in insns):
         return False                            # sp only moves by constants: nothing gives back an alloca
@@ -233,6 +250,7 @@ def grows(name, insns, words):
     index = {at: i for i, (at, _, _) in enumerate(insns)}
     change, cut, succ, takes = [0] * n, set(), [[] for _ in range(n)], []
     value = {}                                  # register -> the constant it holds, followed in address order
+    unfollowed = False                          # sp moves under a condition somewhere
     for i, (at, op, rest) in enumerate(insns):
         args = rest.split('@')[0].split(';')[0].strip()
         if op.startswith('.'):                  # data: no instruction goes on into it
@@ -255,25 +273,25 @@ def grows(name, insns, words):
                 value.pop(r, None)
         end = stops(op, args)
         if e is not None and plain(op) != re.sub(r'\.(?:[nw]|32|64)$', '', op) and not end:
-            return False                        # sp moves under a condition: not followed
+            unfollowed = True                   # sp moves under a condition
         if e == 'set':
             cut.add(i)
         elif e and not end:
             change[i] = e
             if e > 0 and args.startswith('sp,'):
                 takes.append(i)
-        to = branch_target(rest, name)
+        to, kind = branch_target(rest, name), branch(op, args)
         nxt, there = [i + 1] if i + 1 < n else [], [index[to]] if to in index else []
         if end:
             succ[i] = nxt if end == 'conditional' else []
-        elif op.startswith(('cbz', 'cbnz')):
-            succ[i] = nxt + there
-        elif BRANCH.match(op):
-            succ[i] = (nxt if BRANCH.match(op).group(1) else []) + there
+        elif kind:
+            succ[i] = (nxt if kind == 'conditional' else []) + there
         else:
             succ[i] = nxt
     if not any(insns[i][1][0] != '.' for i in cut):
         return False                            # no frame pointer to give the stack back from: no alloca
+    if unfollowed:
+        return True
     succ = [[j for j in s if j not in cut] for s in succ]
     pred = [[] for _ in range(n)]
     for i, s in enumerate(succ):

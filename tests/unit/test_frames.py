@@ -309,8 +309,9 @@ ARM = """
 # GCC takes an alloca() of constant size where the call stands, so inside a loop every pass takes it again, and the
 # frame pointer gives the bytes back where the function ends (GCC 15.2.1, -O2 unless named): a `for` loop, the same
 # at -Os (the way out lies between the loop's test and its body, which ends with a branch back), on ARMv6-M with the
-# size from the literal pool (5000 bytes), in ARM code (cortex-a7, -marm), and a call of the function itself that GCC
-# makes a branch back.
+# size from the literal pool (5000 bytes), in ARM code (cortex-a7, -marm), a call of the function itself that GCC
+# makes a branch back, and a loop without a call on the Cortex-M55, which GCC closes with the low-overhead branch of
+# ARMv8.1-M (`le lr, <start>`). Last the same loop written in assembly, entered with `wls lr, r0, <end>`.
 LOOPS = """
 08000300 <for_loop>:
  8000300:	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
@@ -427,6 +428,42 @@ LOOPS = """
   10014c:	mov	r0, r6
   100150:	sub	sp, fp, #20
   100154:	pop	{r4, r5, r6, r7, fp, pc}
+
+08000580 <counted_loop_m55>:
+ 8000580:	cmp	r0, #0
+ 8000582:	ble.n	80005a6 <counted_loop_m55+0x26>
+ 8000584:	movs	r2, #0
+ 8000586:	push	{r7, lr}
+ 8000588:	dls	lr, r0
+ 800058c:	mov	r0, r2
+ 800058e:	add	r7, sp, #0
+ 8000590:	sub	sp, #8
+ 8000592:	strb.w	r2, [sp]
+ 8000596:	ldrb.w	r3, [sp]
+ 800059a:	adds	r2, #1
+ 800059c:	add	r0, r3
+ 800059e:	le	lr, 8000590 <counted_loop_m55+0x10>
+ 80005a2:	mov	sp, r7
+ 80005a4:	pop	{r7, pc}
+ 80005a6:	movs	r0, #0
+ 80005a8:	bx	lr
+ 80005aa:	nop
+
+080005c0 <wls_loop>:
+ 80005c0:	push	{r7, lr}
+ 80005c2:	mov	r7, sp
+ 80005c4:	movs	r2, #0
+ 80005c6:	movs	r3, #0
+ 80005c8:	wls	lr, r0, 80005de <wls_loop+0x1e>
+ 80005cc:	sub	sp, #8
+ 80005ce:	strb.w	r2, [sp]
+ 80005d2:	ldrb.w	r1, [sp]
+ 80005d6:	adds	r2, #1
+ 80005d8:	add	r3, r1
+ 80005da:	le	lr, 80005cc <wls_loop+0xc>
+ 80005de:	mov	r0, r3
+ 80005e0:	mov	sp, r7
+ 80005e2:	pop	{r7, pc}
 """
 
 # Loops that take nothing on every pass: GCC's alloca before the loop; clang's argument area of a call with six
@@ -528,6 +565,22 @@ CALM = """
  8000506:	nop
 """
 
+# sp moved under a condition (assembled ARM code; newlib's scanf for ARMv5TE does it with `subeq sp, sp, #8`): the
+# ways are not followed, and a function that sets sp from a register somewhere is reported. One that never sets
+# it, as the Kotlin functions whose early return gives the frame back in an IT block (`addle sp, #60`), is not
+# looked at.
+CONDITIONAL = """
+00100300 <conditional_alloca>:
+  100300:	push	{fp, lr}
+  100304:	mov	fp, sp
+  100308:	cmp	r0, #0
+  10030c:	subeq	sp, sp, #8
+  100310:	mov	r0, sp
+  100314:	bl	100200 <use>
+  100318:	mov	sp, fp
+  10031c:	pop	{fp, pc}
+"""
+
 # `ld.lld --strip-all`, `arm-none-eabi-strip`: one label per section
 STRIPPED = """
 Disassembly of section .text:
@@ -578,7 +631,8 @@ class Frames(unittest.TestCase):
     def test_a_loop_that_takes_stack_on_every_pass(self):
         dynamic = set()
         f = frames.frames(LOOPS, dynamic)
-        self.assertEqual(dynamic, {'for_loop', 'for_loop_Os', 'armv6m_big_step', 'arm_for_loop', 'tail_recursion'})
+        self.assertEqual(dynamic, {'for_loop', 'for_loop_Os', 'armv6m_big_step', 'arm_for_loop', 'tail_recursion',
+                                   'counted_loop_m55', 'wls_loop'})
         self.assertEqual((f['for_loop'], f['armv6m_big_step']), (24 + 8, 24 + 5000))     # one pass, and the `+`
 
     def test_a_loop_that_gives_back_what_it_takes(self):
@@ -587,6 +641,11 @@ class Frames(unittest.TestCase):
         f = frames.frames(CALM, dynamic)
         self.assertEqual(dynamic, {'vla_args_in_loop', 'scoped_vla'})       # for their variable-length arrays
         self.assertEqual(f['once_then_loop'], 24 + 64)
+
+    def test_sp_moved_under_a_condition_is_reported(self):
+        self.assertEqual(frames.loops(CONDITIONAL, {}), {'conditional_alloca'})
+        without_fp = CONDITIONAL.replace('mov\tsp, fp', 'add\tsp, sp, #8')        # sp is never set from fp
+        self.assertEqual(frames.loops(without_fp, {}), set())
 
     def image(self, disasm):
         """frames.of_image() for an image with this disassembly."""
