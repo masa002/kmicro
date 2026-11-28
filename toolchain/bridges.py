@@ -27,6 +27,9 @@ ROOT = re.compile(r'_kn(bridge|cfun)\d+"?$')
 TOKEN = re.compile(r'([@%])' + NAME + r'|"[^"]*"')     # a global, local or type name, or a string (skipped)
 LINKAGE = re.compile(r'\b(private|internal|linkonce|linkonce_odr|weak|weak_odr|common|available_externally) ')
 EXTERNAL = re.compile(r'@' + NAME + r' = (?:[\w()]+ )*?external ')
+# platform.posix is made for glibc. A function whose glibc form newlib does not have is called through a function of
+# the runtime that takes the place of the C library's (runtime/system.c): newlib's time_t has 64 bits, glibc's 32.
+SHIMS = {'time': 'kmicro_posix_time'}
 
 
 def top_level(text):
@@ -88,6 +91,19 @@ def global_declaration(name, line):
     return f'@{name} = external global {rest[:i]}'
 
 
+def shims(text):
+    """The bridges module with the calls of SHIMS in the wrappers of platform.posix pointed at the runtime's
+    functions, which are declared as the C function was. A program's own cinterop of a C function of that name is
+    made for newlib and keeps its call."""
+    for c, shim in SHIMS.items():
+        wrapper = re.compile(r'^define [^@\n]*@platform_posix_' + c + r'_wrapper\d+\(.*?^}\n', re.M | re.S)
+        text, n = wrapper.subn(lambda m: m.group(0).replace(f'@{c}(', f'@{shim}('), text)
+        declared = re.search(r'^declare ([^@\n]*)@' + c + r'(\(.*)$', text, re.M)
+        if n and declared:
+            text += f'declare {declared.group(1)}@{shim}{declared.group(2)}\n'
+    return text
+
+
 def extract(lbd, codegen):
     """The bridges module (IR text) and a one-line summary, from the LinkBitcodeDependencies and Codegen IR."""
     defs, decls, globs, types = top_level(lbd)
@@ -133,9 +149,9 @@ def extract(lbd, codegen):
     def ordered(d):                                     # numbered names (@0, %3) must keep increasing in the file
         return [clean(t) for _, t in sorted(d.values())]
     header = [l for l in lbd.splitlines() if l.startswith(('target datalayout', 'target triple'))]
-    text = '\n'.join(['; cinterop bridges extracted by kmicro toolchain/bridges.py', *header, '',
-                      *ordered({t: types[t] for t in used}), '', *ordered(out_globs), '',
-                      *ordered({**out_decls, **out_defs}), *(nodes[n] for n in sorted(md, key=int))]) + '\n'
+    text = shims('\n'.join(['; cinterop bridges extracted by kmicro toolchain/bridges.py', *header, '',
+                            *ordered({t: types[t] for t in used}), '', *ordered(out_globs), '',
+                            *ordered({**out_decls, **out_defs}), *(nodes[n] for n in sorted(md, key=int))]) + '\n')
     external = {n for n in out_globs if EXTERNAL.match(out_globs[n][1])}
     calls_c = sorted(n for n in [*out_decls, *external] if n not in kotlin)
     summary = (f'bridges: {sum("knbridge" in n for n in roots)} Kotlin->C bridges, '

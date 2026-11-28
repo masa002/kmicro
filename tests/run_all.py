@@ -245,6 +245,8 @@ TESTS = [
     Test('stdio', Kotlin('stdio', ['tests/stdio/stdio.kt']), ['tests/stdio/main.c']),
     Test('stdio_float', Kotlin('stdio', ['tests/stdio/stdio.kt']), ['tests/stdio/main.c', 'tests/stdio/float.c'],
          checks=[INSN_CHECK]),
+    Test('posix_time', Kotlin('posix_time', ['tests/posix/time.kt'], dict(main=True)),
+         ['targets/common/kotlin_main.c']),
     Test('qbuild_c_files', None, ['tests/qbuild/init.c', 'support/hw.c']),
     Test('qbuild_cxx', None, ['tests/qbuild/cxx.cpp', 'support/hw.c']),
     Test('qbuild_irq', None, ['tests/qbuild/irq.c'], exit=99),

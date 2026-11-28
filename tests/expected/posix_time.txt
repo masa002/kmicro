@@ -1,0 +1,2 @@
+time(null) is the wall clock: true
+time(t) wrote t: true, and nothing after it: true

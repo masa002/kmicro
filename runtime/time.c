@@ -24,10 +24,12 @@ int64_t km_no_clock(void)
 }
 int64_t kmicro_time_ns(void) __attribute__((weak, alias("km_no_clock")));
 
-__attribute__((weak)) int64_t kmicro_wall_time_ns(void)
+/* An alias too, so that newlib's time() can tell a board without the wall clock (_gettimeofday, system.c). */
+int64_t km_no_wall_clock(void)
 {
     kmicro_panic("Clock.System needs the board's wall clock: int64_t kmicro_wall_time_ns(void)");
 }
+int64_t kmicro_wall_time_ns(void) __attribute__((weak, alias("km_no_wall_clock")));
 
 __attribute__((weak)) uint64_t kmicro_random_seed(void) { return 0; }
 

@@ -175,6 +175,35 @@ class Extract(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
 
 
+# The wrapper of platform.posix's time, as the klib's C stubs have it (glibc: a 32-bit time_t), and a program's own
+# wrapper of newlib's time through its cinterop .def.
+TIME = '''
+define i32 @platform_posix_time_wrapper573(ptr noundef %0) {
+  %2 = tail call i32 @time(ptr noundef %0)
+  ret i32 %2
+}
+
+define i64 @clock_time_wrapper2(ptr noundef %0) {
+  %2 = tail call i64 @time(ptr noundef %0)
+  ret i64 %2
+}
+
+declare i32 @time(ptr noundef) local_unnamed_addr
+'''
+
+
+class Shims(unittest.TestCase):
+    def test_the_posix_time_calls_the_runtime(self):
+        text = bridges.shims(TIME)
+        self.assertIn('%2 = tail call i32 @kmicro_posix_time(ptr noundef %0)', text)
+        self.assertIn('%2 = tail call i64 @time(ptr noundef %0)', text)          # the program's own is newlib's
+        self.assertTrue(text.endswith('declare i32 @kmicro_posix_time(ptr noundef) local_unnamed_addr\n'), text)
+
+    def test_a_module_without_the_posix_wrapper_stays(self):
+        text = TIME.replace('platform_posix_time_wrapper573', 'p_time_wrapper1')
+        self.assertEqual(bridges.shims(text), text)
+
+
 class CommandLine(unittest.TestCase):
     def test_no_arguments_prints_usage(self):
         r = subprocess.run([sys.executable, str(Path(bridges.__file__))], capture_output=True, text=True)
