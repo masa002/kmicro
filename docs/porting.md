@@ -32,7 +32,7 @@ The other hooks are optional. The runtime has a weak default for each, so a boar
 
 | Hook | Used by | Without it |
 |---|---|---|
-| `int64_t kmicro_time_ns(void)` | `measureTime`, `TimeSource.Monotonic`, the times in `GC.lastGCInfo`: a monotonic clock, any origin | `GC.lastGCInfo` is null; for the others the program stops with `kmicro panic: measureTime and TimeSource.Monotonic need the board clock: int64_t kmicro_time_ns(void)` |
+| `int64_t kmicro_time_ns(void)` | `measureTime`, `TimeSource.Monotonic`, the times in `GC.lastGCInfo`, `usleep` and `sleep`: a monotonic clock, any origin | `GC.lastGCInfo` is null; for the others the program stops with `kmicro panic: measureTime and TimeSource.Monotonic need the board clock: int64_t kmicro_time_ns(void)` |
 | `int64_t kmicro_wall_time_ns(void)` | `Clock.System`: nanoseconds since 1970-01-01 UTC | the program stops with a panic that names the hook |
 | `uint64_t kmicro_random_seed(void)` | the seed of `Random.Default` | 0: `Random.Default` repeats its sequence after every reset (`Random(seed)` needs no hook) |
 | `void kmicro_random_bytes(void *buf, size_t n)` | `Uuid.random()`: a true entropy source, such as a hardware random number generator | the program stops with a panic that names the hook |
@@ -214,6 +214,9 @@ ld.lld -T board.ld --gc-sections --lto-O2 --target2=abs -o app.elf <C objects> <
   `malloc`, and libnosys's `_sbrk` hands out the RAM from the linker symbol `end` upwards, without a limit. In the
   linker scripts here `end` is the low end of the stack's RAM, so a program that prints with `printf` has that much
   less stack.
+- newlib has no `usleep` and no `sleep`. The runtime's, weak, wait on `kmicro_time_ns` in a loop, with interrupts
+  on, for C and for `platform.posix`; a board's own replaces them, for instance one that waits in a low-power
+  mode.
 - `libgcc.a`: the ARM EHABI unwinder and the compiler helpers. Newlib and libgcc come from the
   `thumb/v7e-m+fp/hard` multilib, the one for a Cortex-M4F with the hard-float calling convention; `CORES` names
   the multilib of each core.
