@@ -121,6 +121,8 @@ class Disassembly(unittest.TestCase):
         self.assertEqual(needs(True, 'vstr', 'FPSCR_nzcvqc, [r0]'), {'fp', 'v8.1m'})
         self.assertEqual(needs(True, 'vmrs', 'r0, fpcxt_ns'), {'v8.1m'})
         self.assertEqual(needs(True, 'vlstm', 'r0'), {'v8m', 'thumb2'})
+        self.assertEqual(needs(True, 'vmrs', 'r0, mvfr2'), {'fp', 'fpv5'})
+        self.assertEqual(needs(True, 'vmrs', 'r0, mvfr0'), {'fp'})
         self.assertEqual(needs(True, 'vcvtpl.s32.f64', 's0, d0'), {'fp', 'fp64'})     # vcvt with a condition
         self.assertEqual(needs(True, 'vcvtp.s32.f64', 's0, d0'), {'fp', 'fp64', 'fpv5'})
         self.assertEqual(needs(True, 'vldmia', 'r0, {d16-d31}'), {'fp', 'd32'})
@@ -251,6 +253,7 @@ vmov r0, r1, d0
 vldmia r0, {d0-d15}
 vstmia r0, {d0-d15}
 vmrs r0, fpscr
+vmrs r0, mvfr0
 vmsr fpscr, r0
 vmrs APSR_nzcv, fpscr
 vmov.32 d0[1], r0
@@ -291,6 +294,7 @@ vcvta.s32.f32 s0, s1
 vcvtn.s32.f32 s0, s1
 vcvtp.u32.f32 s0, s1
 vcvtm.s32.f32 s0, s1
+vmrs r0, mvfr2
 vseleq.f64 d0, d1, d2
 vmaxnm.f64 d0, d1, d2
 vrintz.f64 d0, d1

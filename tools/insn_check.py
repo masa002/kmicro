@@ -23,7 +23,7 @@ outside the instruction set of the core, as the compiler's flags for --cpu defin
   bits of the APSR (APSR_g) the DSP extension, MSPLIM and PSPLIM ARMv7-M or ARMv8-M, the registers of the other
   security state (MSP_NS, CONTROL_NS ...) ARMv8-M, and the keys of pointer authentication (PAC_KEY_P_0 ...) PACBTI;
 - an FPU instruction needs an FPU, one on double-precision values (vadd.f64) a double-precision FPU, vsel, vrint,
-  vmaxnm, vminnm and vcvta/n/p/m an FPv5, one on half-precision values the FPU of ARMv8.1-M;
+  vmaxnm, vminnm, vcvta/n/p/m and a vmrs of MVFR2 an FPv5, one on half-precision values the FPU of ARMv8.1-M;
 - MVE instructions (a vmov between a core register and a byte or halfword lane among them), the low-overhead loops,
   csel, clrm and the system registers that ARMv8.1-M adds to vldr, vstr, vmrs and vmsr (FPSCR_nzcvqc, FPCXT_NS,
   FPCXT_S, and FPSCR for vldr and vstr) need ARMv8.1-M, the first of them MVE, FPSCR and FPSCR_nzcvqc an FPU too;
@@ -139,6 +139,8 @@ def fp_needs(m, operands):
     if kind == '16' or 'f16' in kind and not re.match(r'vcvt[bt]', name):   # vcvtb, vcvtt: every FPU has them
         need.add('fp16')
     if FPV5.match(name) or (re.match(r'vcvt[bt]', name) and 'f64' in kind):
+        need.add('fpv5')
+    if re.search(r'\bmvfr2\b', operands, re.I):     # clang takes MVFR0 and MVFR1 with any FPU, MVFR2 with an FPv5
         need.add('fpv5')
     if re.search(r'\bd(1[6-9]|2[0-9]|3[01])\b', operands):
         need.add('d32')
