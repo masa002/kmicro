@@ -1,7 +1,8 @@
 # Copyright 2026 the kmicro authors (NOTICE).
 # SPDX-License-Identifier: Apache-2.0
 """toolchain/kn.py def_headers(): the files whose change re-runs cinterop for kbuild --def, listed by clang (skipped
-without the LLVM that Kotlin/Native downloads), and def_properties(): the keys of a .def file as cinterop reads them.
+without the LLVM that Kotlin/Native downloads), def_properties(): the keys of a .def file as cinterop reads them, and
+def_list(): its lists, split as cinterop splits them.
 
 python -m unittest discover -s tests/unit
 """
@@ -54,6 +55,51 @@ class DefProperties(unittest.TestCase):
                                  'linkerOpts': '-L'})
         self.assertEqual(tail, 'headers = c.h\n')
 
+    def read(self, text):
+        """def_properties() of a .def file with this text, its line breaks as they are."""
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'x.def').write_text(text, encoding='utf-8', newline='')
+            return kn.def_properties(Path(d) / 'x.def')
+
+    def test_separator_line(self):
+        # cinterop cuts the file at the first line that is `---` and nothing else, which may be the first line
+        for text, props, tail in (('---\n#include "top.h"\n', {}, '#include "top.h"\n'),
+                                  ('package = c\r\n---\r\nint x;\r\n', {'package': 'c'}, 'int x;\n'),
+                                  ('package = c\n----\n--- \nheaders = a.h\n---\n---\nint x;',
+                                   {'package': 'c', '----': '', '---': '', 'headers': 'a.h'}, '---\nint x;\n'),
+                                  ('headers = a.h\n', {'headers': 'a.h'}, '')):
+            with self.subTest(text=text):
+                self.assertEqual(self.read(text), (props, tail))
+
+    def test_line_breaks(self):
+        # as in Java, a line ends at \n, \r\n or \r only: a form feed is a blank inside it
+        self.assertEqual(self.read('compilerOpts = -DX\f-DY\rheaders = a.h\n'),
+                         ({'compilerOpts': '-DX\f-DY', 'headers': 'a.h'}, ''))
+
+    def test_backslashes_between_quotes(self):
+        # between double quotes a backslash stays, but not at the end of a line; elsewhere it escapes the next letter
+        props, _ = self.read('compilerOpts = -I"C:\\inc\\rx" -IC:\\inc\\rx\n'
+                             'headers = "a.h \\\n'
+                             '    b.h"\n'
+                             '# a "quote in a comment counts too\n'
+                             'linkerOpts = -LC:\\lib\n')
+        self.assertEqual(props, {'compilerOpts': '-I"C:\\inc\\rx" -IC:inc\rx', 'headers': '"a.h b.h"',
+                                 'linkerOpts': '-LC:\\lib'})
+
+
+class DefList(unittest.TestCase):
+    def test_quotes(self):
+        # cinterop splits `headers` and `compilerOpts` at blanks outside double quotes and drops the quotes
+        for value, items in (('-DX  -DY\t-DZ ', ['-DX', '-DY', '-DZ']),
+                             ('-I"C:\\my inc" "b c.h"', ['-IC:\\my inc', 'b c.h']),
+                             ('-I"a"/b', ['-Ia', '/b']),          # a closing quote ends the item
+                             ('a"b c"d', ['ab c', 'd']),
+                             ('"" x', ['', 'x']),
+                             ('-I"open', ['-Iopen']),             # cinterop fails on it
+                             ('', [])):
+            with self.subTest(value=value):
+                self.assertEqual(kn.def_list(value), items)
+
 
 @unittest.skipUnless(HAVE_CLANG, 'no clang (the LLVM of Kotlin/Native)')
 class DefHeaders(unittest.TestCase):
@@ -90,6 +136,25 @@ class DefHeaders(unittest.TestCase):
             self.assertEqual(kn.def_headers(Path(d) / 'api.def'), [])
         self.assertIn('warning: clang cannot list the headers of', err.getvalue())
         self.assertIn('--no-such-option', err.getvalue())
+
+    def test_quoted_folder(self):
+        # a folder in double quotes, with a blank in its name, written with the separators of this system and with /
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 'my inc').mkdir()
+            (d / 'my inc/board.h').write_text('\n')
+            for inc in (str(d / 'my inc'), (d / 'my inc').as_posix()):
+                with self.subTest(inc=inc):
+                    (d / 'x.def').write_text(f'headers = board.h\ncompilerOpts = -I"{inc}"\n')
+                    self.assertEqual([p.name for p in kn.def_headers(d / 'x.def')], ['board.h'])
+
+    def test_c_text_only(self):
+        # a .def file whose first line is `---`: C text only, and the package named after the file
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / 'top.h').write_text('\n')
+            (d / 'x.def').write_text('---\n#include "top.h"\nstatic inline int twice(int x) { return 2 * x; }\n')
+            self.assertEqual([p.name for p in kn.def_headers(d / 'x.def')], ['top.h'])
 
     def test_repo_cinterop_test(self):
         root = Path(__file__).resolve().parents[2] / 'tests/cinterop'
