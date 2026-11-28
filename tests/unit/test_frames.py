@@ -1,6 +1,6 @@
 # Copyright 2026 the kmicro authors (NOTICE).
 # SPDX-License-Identifier: Apache-2.0
-"""tools/frames.py: the stack a function's prologue takes, read from objdump -d text."""
+"""tools/frames.py: the stack a function takes, read from objdump -d text."""
 import contextlib
 import io
 import subprocess
@@ -581,6 +581,205 @@ CONDITIONAL = """
   10031c:	pop	{fp, pc}
 """
 
+# clang keeps a large argument area out of the frame: it takes it before each call and gives it back after it. The
+# three calls of #336 that pass a struct of 2200 bytes (ARMv7E-M); two calls with one of 600 bytes on ARMv6-M, taken
+# in two steps of 508 and 76; and 1008 bytes of locals, which an early return gives back, followed by a block that
+# takes 2184 bytes for an argument (ARMv6-M: -2184 from the literal pool).
+ARGS = """
+08000600 <three_calls>:
+ 8000600:	push	{r4, r5, r7, lr}
+ 8000602:	subw	sp, sp, #2184	@ 0x888
+ 8000606:	movw	r3, #180	@ 0xb4
+ 800060a:	movt	r3, #2050	@ 0x802
+ 800060e:	mov	r0, sp
+ 8000610:	add.w	r1, r3, #16
+ 8000614:	movw	r2, #2184	@ 0x888
+ 8000618:	ldr.w	r4, [r1], #4
+ 800061c:	subs	r2, #4
+ 800061e:	str.w	r4, [r0], #4
+ 8000622:	bne.n	8000618 <three_calls+0x18>
+ 8000624:	ldmia	r3, {r0, r1, r2, r3}
+ 8000626:	bl	8000200 <apply>
+ 800062a:	addw	sp, sp, #2184	@ 0x888
+ 800062e:	mov	r4, r0
+ 8000630:	subw	sp, sp, #2184	@ 0x888
+ 8000634:	movw	r3, #2380	@ 0x94c
+ 8000638:	movt	r3, #2050	@ 0x802
+ 800063c:	mov	r0, sp
+ 800063e:	add.w	r1, r3, #16
+ 8000642:	movw	r2, #2184	@ 0x888
+ 8000646:	ldr.w	r5, [r1], #4
+ 800064a:	subs	r2, #4
+ 800064c:	str.w	r5, [r0], #4
+ 8000650:	bne.n	8000646 <three_calls+0x46>
+ 8000652:	ldmia	r3, {r0, r1, r2, r3}
+ 8000654:	bl	8000200 <apply>
+ 8000658:	addw	sp, sp, #2184	@ 0x888
+ 800065c:	add	r4, r0
+ 800065e:	subw	sp, sp, #2184	@ 0x888
+ 8000662:	movw	r3, #4580	@ 0x11e4
+ 8000666:	movt	r3, #2050	@ 0x802
+ 800066a:	mov	r0, sp
+ 800066c:	add.w	r1, r3, #16
+ 8000670:	movw	r2, #2184	@ 0x888
+ 8000674:	ldr.w	r5, [r1], #4
+ 8000678:	subs	r2, #4
+ 800067a:	str.w	r5, [r0], #4
+ 800067e:	bne.n	8000674 <three_calls+0x74>
+ 8000680:	ldmia	r3, {r0, r1, r2, r3}
+ 8000682:	bl	8000200 <apply>
+ 8000686:	addw	sp, sp, #2184	@ 0x888
+ 800068a:	add	r0, r4
+ 800068c:	pop	{r4, r5, r7, pc}
+ 800068e:	bmi.n	800063a <three_calls+0x3a>
+
+08000700 <two_takes>:
+ 8000700:	push	{r4, r5, r6, lr}
+ 8000702:	mov	r6, sp
+ 8000704:	sub	sp, #508	@ 0x1fc
+ 8000706:	sub	sp, #76	@ 0x4c
+ 8000708:	ldr	r5, [pc, #84]	@ (8000760 <two_takes+0x60>)
+ 800070a:	mov	r0, r5
+ 800070c:	adds	r0, #16
+ 800070e:	mov	r1, sp
+ 8000710:	ldr	r2, [pc, #80]	@ (8000764 <two_takes+0x64>)
+ 8000712:	ldr	r3, [r0, #0]
+ 8000714:	adds	r0, #4
+ 8000716:	str	r3, [r1, #0]
+ 8000718:	adds	r1, #4
+ 800071a:	subs	r2, #4
+ 800071c:	bne.n	8000712 <two_takes+0x12>
+ 800071e:	ldmia	r5!, {r0, r1, r2, r3}
+ 8000720:	subs	r5, #16
+ 8000722:	bl	8000200 <take>
+ 8000726:	add	sp, #508	@ 0x1fc
+ 8000728:	add	sp, #76	@ 0x4c
+ 800072a:	mov	r4, r0
+ 800072c:	movs	r0, #77	@ 0x4d
+ 800072e:	lsls	r0, r0, #3
+ 8000730:	adds	r0, r5, r0
+ 8000732:	sub	sp, #508	@ 0x1fc
+ 8000734:	sub	sp, #76	@ 0x4c
+ 8000736:	mov	r1, sp
+ 8000738:	ldr	r2, [pc, #40]	@ (8000764 <two_takes+0x64>)
+ 800073a:	ldr	r3, [r0, #0]
+ 800073c:	adds	r0, #4
+ 800073e:	str	r3, [r1, #0]
+ 8000740:	adds	r1, #4
+ 8000742:	subs	r2, #4
+ 8000744:	bne.n	800073a <two_takes+0x3a>
+ 8000746:	movs	r0, #75	@ 0x4b
+ 8000748:	lsls	r1, r0, #3
+ 800074a:	ldr	r0, [r5, r1]
+ 800074c:	adds	r3, r5, r1
+ 800074e:	adds	r3, r3, #4
+ 8000750:	ldmia	r3, {r1, r2, r3}
+ 8000752:	bl	8000200 <take>
+ 8000756:	add	sp, #508	@ 0x1fc
+ 8000758:	add	sp, #76	@ 0x4c
+ 800075a:	adds	r0, r0, r4
+ 800075c:	pop	{r4, r5, r6, pc}
+ 800075e:	nop			@ (mov r8, r8)
+ 8000760:	.word	0x08021a64
+ 8000764:	.word	0x00000248
+
+08000800 <early_return>:
+ 8000800:	push	{r4, r5, r6, lr}
+ 8000802:	sub	sp, #508	@ 0x1fc
+ 8000804:	sub	sp, #500	@ 0x1f4
+ 8000806:	mov	r6, sp
+ 8000808:	mov	r4, r0
+ 800080a:	adds	r5, r6, #7
+ 800080c:	adds	r5, #1
+ 800080e:	mov	r0, r5
+ 8000810:	bl	8000200 <use_big>
+ 8000814:	ldr	r0, [pc, #60]	@ (8000854 <early_return+0x54>)
+ 8000816:	ands	r0, r4
+ 8000818:	ldrb	r0, [r5, r0]
+ 800081a:	cmp	r0, #0
+ 800081c:	bne.n	8000826 <early_return+0x26>
+ 800081e:	movs	r0, #1
+ 8000820:	add	sp, #508	@ 0x1fc
+ 8000822:	add	sp, #500	@ 0x1f4
+ 8000824:	pop	{r4, r5, r6, pc}
+ 8000826:	ldr	r0, [pc, #56]	@ (8000860 <early_return+0x60>)
+ 8000828:	add	sp, r0
+ 800082a:	ldr	r3, [pc, #44]	@ (8000858 <early_return+0x58>)
+ 800082c:	mov	r0, r3
+ 800082e:	adds	r0, #16
+ 8000830:	mov	r1, sp
+ 8000832:	ldr	r2, [pc, #40]	@ (800085c <early_return+0x5c>)
+ 8000834:	ldr	r4, [r0, #0]
+ 8000836:	adds	r0, #4
+ 8000838:	str	r4, [r1, #0]
+ 800083a:	adds	r1, #4
+ 800083c:	subs	r2, #4
+ 800083e:	bne.n	8000834 <early_return+0x34>
+ 8000840:	ldmia	r3, {r0, r1, r2, r3}
+ 8000842:	bl	8000200 <apply>
+ 8000846:	ldr	r1, [pc, #20]	@ (800085c <early_return+0x5c>)
+ 8000848:	add	sp, r1
+ 800084a:	adds	r1, r6, #7
+ 800084c:	adds	r1, #1
+ 800084e:	ldrb	r1, [r1, #3]
+ 8000850:	adds	r0, r0, r1
+ 8000852:	b.n	8000820 <early_return+0x20>
+ 8000854:	.word	0x000003ff
+ 8000858:	.word	0x08020098
+ 800085c:	.word	0x00000888
+ 8000860:	.word	0xfffff778
+"""
+
+# Registers pushed after the prologue, and stores that move sp, in libgcc: ARMv6-M's __aeabi_ldivmod pushes 12 bytes
+# on its way to the division-by-zero handler and 16 on the other way, the second push after 23 instructions;
+# ARMv7E-M's __aeabi_dcmpeq keeps lr with `str.w lr, [sp, #-8]!`.
+PUSHES = """
+08000900 <__aeabi_ldivmod>:
+ 8000900:	cmp	r3, #0
+ 8000902:	bne.n	8000930 <__aeabi_ldivmod+0x30>
+ 8000904:	cmp	r2, #0
+ 8000906:	bne.n	8000930 <__aeabi_ldivmod+0x30>
+ 8000908:	cmp	r1, #0
+ 800090a:	blt.n	800091a <__aeabi_ldivmod+0x1a>
+ 800090c:	bgt.n	8000912 <__aeabi_ldivmod+0x12>
+ 800090e:	cmp	r0, #0
+ 8000910:	beq.n	8000920 <__aeabi_ldivmod+0x20>
+ 8000912:	movs	r0, #0
+ 8000914:	mvns	r0, r0
+ 8000916:	lsrs	r1, r0, #1
+ 8000918:	b.n	8000920 <__aeabi_ldivmod+0x20>
+ 800091a:	movs	r1, #128	@ 0x80
+ 800091c:	lsls	r1, r1, #24
+ 800091e:	movs	r0, #0
+ 8000920:	push	{r0, r1, r2}
+ 8000922:	ldr	r0, [pc, #8]	@ (800092c <__aeabi_ldivmod+0x2c>)
+ 8000924:	add	r1, pc, #4	@ (adr r1, 800092c <__aeabi_ldivmod+0x2c>)
+ 8000926:	adds	r0, r0, r1
+ 8000928:	str	r0, [sp, #8]
+ 800092a:	pop	{r0, r1, pc}
+ 800092c:	.word	0xffffc5b9
+ 8000930:	push	{r0, r1}
+ 8000932:	mov	r0, sp
+ 8000934:	push	{r0, lr}
+ 8000936:	ldr	r0, [sp, #8]
+ 8000938:	bl	8000200 <__gnu_ldivmod_helper>
+ 800093c:	ldr	r3, [sp, #4]
+ 800093e:	mov	lr, r3
+ 8000940:	add	sp, #8
+ 8000942:	pop	{r2, r3}
+ 8000944:	bx	lr
+ 8000946:	nop			@ (mov r8, r8)
+
+08000980 <__aeabi_dcmpeq>:
+ 8000980:	str.w	lr, [sp, #-8]!
+ 8000984:	bl	8000200 <__aeabi_cdcmpeq>
+ 8000988:	ite	eq
+ 800098a:	moveq	r0, #1
+ 800098c:	movne	r0, #0
+ 800098e:	ldr.w	pc, [sp], #8
+ 8000992:	nop
+"""
+
 # `ld.lld --strip-all`, `arm-none-eabi-strip`: one label per section
 STRIPPED = """
 Disassembly of section .text:
@@ -646,6 +845,17 @@ class Frames(unittest.TestCase):
         self.assertEqual(frames.loops(CONDITIONAL, {}), {'conditional_alloca'})
         without_fp = CONDITIONAL.replace('mov\tsp, fp', 'add\tsp, sp, #8')        # sp is never set from fp
         self.assertEqual(frames.loops(without_fp, {}), set())
+
+    def test_an_argument_area_is_given_back_after_its_call(self):
+        f = frames.frames(ARGS, set())
+        self.assertEqual(f['three_calls'], 16 + 2184)               # not 16 + 3 * 2184
+        self.assertEqual(f['two_takes'], 16 + 508 + 76)
+        self.assertEqual(f['early_return'], 16 + 1008 + 2184)       # the return gives the locals back on its way only
+
+    def test_a_push_after_the_prologue_and_a_store_that_moves_sp(self):
+        f = frames.frames(PUSHES, set())
+        self.assertEqual(f['__aeabi_ldivmod'], 8 + 8)               # the longer way, not 12 + 8 (the two added)
+        self.assertEqual(f['__aeabi_dcmpeq'], 8)
 
     def image(self, disasm):
         """frames.of_image() for an image with this disassembly."""
