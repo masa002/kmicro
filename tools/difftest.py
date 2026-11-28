@@ -69,9 +69,11 @@ FLOAT_MARK = re.compile(r'f(?!\w)')                # after a number: the program
 REPORT = b'Uncaught Kotlin exception:'             # where the report of either runtime starts
 # A frame line of the report. kmicro prints an address ("at 0x08001234"); the stock runtime a number, the module, the
 # address (without 0x on Windows) and the function ("at 0   d_x.kexe   0x41a3f1   kfun:#main(){} + 97"). Another
-# line that begins with "at " is text of the program: a line of an exception's message.
+# line that begins with "at " is text of the program: a line of an exception's message. kmicro's line under a trace
+# that it cut ("... more frames left out (KM_TRACE_MAX is 12)") goes too: the stock runtime keeps every frame.
 FRAME = re.compile(rb'^[ \t]*(?:at (?:0x[0-9a-f]{8}|\d+ +\S+ +(?:0x)?[0-9a-fA-F]{6,} .*)'
-                   rb'|\.\.\. and \d+ more common stack frames skipped)\r?\n', re.M)
+                   rb'|\.\.\. and \d+ more common stack frames skipped'
+                   rb'|\.\.\. more frames left out \(KM_TRACE_MAX is \d+\))\r?\n', re.M)
 PANIC = b'kmicro panic: uncaught Kotlin exception\n'    # eh.c's last line after the report
 VALUE, FLAG = {'heap', 'ulp'}, {'large', 'frame', 'uncaught'}   # the directives with a number and those without
 
