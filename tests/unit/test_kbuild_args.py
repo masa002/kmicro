@@ -7,6 +7,7 @@ python -m unittest discover -s tests/unit
 import contextlib
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -67,6 +68,21 @@ class Args(unittest.TestCase):
         self.assertTrue(error('-lnope.klib').endswith('-l nope.klib: not found'))
         self.assertTrue(error('-l', 'ist-targets').endswith('-l ist-targets: not found'))
         self.assertEqual(parse('--kotlinc', '-list-targets').kotlinc_args, ['-list-targets'])
+
+    def test_kotlinc_option_with_its_value_after_an_equals_sign(self):
+        # argparse alone reads a word that begins with -l as kbuild's -l, with the rest of the word as the klib
+        for opt in ('-language-version=2.3', '-linker-option=-lfoo', '-module-name=app'):
+            self.assertTrue(error(opt).endswith(f'unknown option {opt} (a kotlinc-native option goes through '
+                                                f'--kotlinc: --kotlinc {opt})'), opt)
+        self.assertTrue(error('-library=x.klib').endswith('unknown option -library=x.klib: kbuild takes a klib '
+                                                          'with its own -l: -l x.klib'))
+        a = parse('--kotlinc', '-language-version=2.3', '--kotlinc=-linker-option=-lfoo')
+        self.assertEqual(a.kotlinc_args, ['-language-version=2.3', '-linker-option=-lfoo'])
+        with tempfile.TemporaryDirectory() as d:
+            klib = Path(d) / 'foo.klib'
+            klib.write_bytes(b'')
+            for argv in ([f'-l{klib}'], ['-l', str(klib)], [f'-l={klib}']):
+                self.assertEqual(parse(*argv).libs, [klib], argv)
 
     def test_options_between_sources(self):
         a = kbuild.parse(['build/x', HELLO, '--package', 'hello', '--c-api', HEADER, HELLO])

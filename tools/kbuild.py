@@ -83,8 +83,8 @@ def parser():
 
 
 def check_kotlinc_values(p, argv):
-    """An error for a kotlinc-native option that is typed with its value as for kotlinc-native: without --kotlinc, or
-    with one --kotlinc for the two words."""
+    """An error for a kotlinc-native option that is typed with its value as for kotlinc-native: without --kotlinc (also
+    as one word, -name=value), or with one --kotlinc for the two words."""
     i = 0
     while i < len(argv):
         opt, through = argv[i], False
@@ -93,6 +93,12 @@ def check_kotlinc_values(p, argv):
         elif opt.startswith('--kotlinc='):
             opt, through = opt[len('--kotlinc='):], True
         i += 1
+        # -name=value, one word: argparse reads -language-version=2.3 as kbuild's -l with the klib anguage-version=2.3
+        name, equals, given = opt.partition('=')
+        if equals and not through and name in KOTLINC_VALUE_OPTIONS and name != '-l':       # -l=x.klib is kbuild's
+            if name == '-library':
+                p.error(f'unknown option {opt}: kbuild takes a klib with its own -l: -l {given or "LIB.klib"}')
+            p.error(f'unknown option {opt} (a kotlinc-native option goes through --kotlinc: --kotlinc {opt})')
         if opt not in KOTLINC_VALUE_OPTIONS or (opt == '-l' and not through):       # -l alone is kbuild's own
             continue
         value = [w for w in argv[i:i + 1] if not w.startswith('-')]
