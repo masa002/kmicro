@@ -16,7 +16,10 @@ was inlined into, often the start code's run_main. kbuild warns about such array
 (--stack-array-limit); a frame is the stack a call needs, on top of its callers' frames.
 
 A function with a variable-length array or alloca() takes more than its prologue does, by an amount it computes when
-it runs. It is listed first, with a `+` after the bytes of its prologue.
+it runs. It is listed first, with a `+` after the bytes of its prologue. So is a function with a loop that takes
+stack on every pass, as GCC's alloca() of constant size inside a loop does: frames.py follows the branches of each
+function and finds an instruction that takes a constant on a way back to itself along which more is taken than
+given back.
 """
 import argparse
 import re
@@ -29,6 +32,15 @@ import binutils  # noqa: E402
 PROLOGUE = 24                                  # instructions looked at per function
 STACK_GUARD = 4096                             # bytes below the stack of the QEMU targets (targets/qemu-l475/*.ld)
 READS = ('str', 'cmp', 'cmn', 'tst', 'teq', 'cb')      # instructions that only read their first operand
+CONDITIONS = ('eq', 'ne', 'cs', 'hs', 'cc', 'lo', 'mi', 'pl', 'vs', 'vc', 'hi', 'ls', 'ge', 'lt', 'gt', 'le')
+BRANCH = re.compile(r'b(%s)?(?:\.[nw])?$' % '|'.join(CONDITIONS))     # b, bne.n, b.w; not bl, bx
+# the instructions that can move sp, whose mnemonic can end in a condition (popne, addls)
+SP_OPS = {'push', 'pop', 'vpush', 'vpop', 'stmdb', 'stmfd', 'ldmia', 'ldmfd', 'ldm', 'vstmdb', 'vldmia', 'sub', 'subw',
+          'add', 'addw', 'mov', 'str', 'ldr', 'strd', 'ldrd', 'bic', 'and'}
+LABEL = re.compile(r'^[0-9a-f]+ <(.+)>:$')
+INSTRUCTION = re.compile(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$')
+# sp moved by a constant (sub sp, #8; addw sp, sp, #2184), which no frame pointer is needed to give back
+CONSTANT_STEP, CONSTANT = re.compile(r'(?:add|sub)w?(?:\.w)?$'), re.compile(r'sp,\s*(?:sp,\s*)?#\d+(?:\s|$)')
 
 
 def reg_count(regs):
@@ -42,11 +54,14 @@ def reg_count(regs):
 
 def frames(disasm, dynamic=None):
     """objdump -d text -> {function: bytes its prologue takes from the stack}. dynamic: a set that gets the functions
-    that take more by an amount they compute (a variable-length array, alloca)."""
+    that take more by an amount they compute (a variable-length array, alloca, a loop that takes stack on every
+    pass)."""
     out, name, seen, imm, held, last = {}, None, 0, {}, {}, None
     # literal pools: ARMv6-M code loads a frame size that no instruction can hold from one (ldr r7, [pc, #N])
     words = {int(a, 16): int(v, 16)
              for a, v in re.findall(r'^\s*([0-9a-f]+):\s+\.word\s+0x([0-9a-f]+)', disasm, re.M)}
+    if dynamic is not None:
+        dynamic.update(loops(disasm, words))
     for line in disasm.splitlines():
         m = re.match(r'^[0-9a-f]+ <(.+)>:$', line)
         if m:
@@ -122,6 +137,178 @@ def frames(disasm, dynamic=None):
             seen = PROLOGUE                    # the prologue ends at the first call; an early return may come
                                                # before it (bxeq lr, cbz), the frame only on the longer path
     return out
+
+
+def functions(disasm):
+    """objdump -d text -> [(function, [(address, mnemonic, operands)])]. A function's code ends at the next label or
+    at a blank line: in an archive the next member starts at address 0 again."""
+    out, name, insns = [], None, []
+    for line in disasm.splitlines() + ['']:
+        m = INSTRUCTION.match(line) if line.startswith(' ') else None
+        if m:
+            if name is not None:
+                insns.append((int(m.group(1), 16), m.group(2), m.group(3)))
+            continue
+        m = LABEL.match(line)
+        if m or not line.strip() or line.startswith('Disassembly'):
+            if name is not None and insns:
+                out.append((name, insns))
+            name, insns = (m.group(1) if m else None), []
+    return out
+
+
+def plain(op):
+    """The mnemonic without .n/.w, and without the condition of an instruction that can move sp (popne -> pop)."""
+    op = re.sub(r'\.(?:[nw]|32|64)$', '', op)
+    return op[:-2] if op[-2:] in CONDITIONS and op[:-2] in SP_OPS else op
+
+
+def sp_change(op, args, value):
+    """What the instruction does to sp: the bytes it takes (a negative number: gives back), 'set' when sp gets a value
+    that does not follow from the old one by a constant (`mov sp, r7`), None when sp stays. value: the constant in
+    the register of the last operand, when it is known."""
+    base = plain(op)
+    if '{' in args and (base in ('push', 'pop', 'vpush', 'vpop') or args.startswith('sp!')):
+        regs = args[args.index('{'):]
+        size = (8 if base[0] == 'v' and 'd' in regs else 4) * reg_count(regs)
+        return size if base in ('push', 'vpush', 'stmdb', 'stmfd', 'vstmdb') else -size
+    m = re.search(r'\[sp, #(-?\d+)\]!$|\[sp\], #(-?\d+)$', args)
+    if m:                                       # a load or store that moves sp: str lr, [sp, #-4]!; ldr pc, [sp], #4
+        return -int(m.group(1) or m.group(2))
+    if not args.startswith('sp,') or base.startswith(READS) or '{' in args:
+        return None                             # sp is read, or is the address of a load or store: ldm sp, {r0, r1}
+    m = re.match(r'^sp,\s*(?:sp,\s*)?(?:#(\d+)|(\w+))$', args)
+    if m and m.group(1) and base in ('sub', 'subw', 'add', 'addw'):
+        return int(m.group(1)) * (1 if base.startswith('sub') else -1)
+    if m and m.group(2) and base in ('add', 'sub') and value is not None:
+        signed = value - (1 << 32) if value >= 1 << 31 else value
+        return signed if base == 'sub' else -signed
+    return 'set'
+
+
+def stops(op, args):
+    """'always' when the function's code does not go on behind the instruction: a return, or a jump through a
+    register or a table (tbb, tbh: the disassembly does not give the targets); 'conditional' for such an instruction
+    with a condition; None for the others."""
+    o = re.sub(r'\.[nw]$', '', op)
+    if '{' in args and 'pc' in args[args.index('{'):] and o.startswith(('pop', 'ldm')):
+        return 'conditional' if o[-2:] in CONDITIONS else 'always'
+    if o.startswith(('tbb', 'tbh', 'rfe', 'eret')):    # rfe, eret: the return of an exception handler
+        return 'always'
+    if o.startswith('bx'):
+        return 'conditional' if o[2:] in CONDITIONS else 'always'
+    if args.startswith('pc,') and o.startswith(('mov', 'ldr', 'add', 'sub')):
+        return 'conditional' if o[3:] in CONDITIONS else 'always'
+    return None
+
+
+def written(op, args, a):
+    """The registers an instruction writes: its first operand; both of ldrd and umull; the list of a pop or ldm."""
+    if op.startswith(('ldrd', 'ldrexd', 'umull', 'smull', 'umlal', 'smlal', 'vmov')):
+        return a[:2]
+    if op.startswith(('pop', 'ldm')) and '{' in args:
+        return re.findall(r'\w+', args[args.index('{'):])
+    return a[:1]
+
+
+def branch_target(rest, name):
+    """The address a branch of function `name` goes to, from its operands (`8000010 <f+0xc>`, `r0, 8000010 <f+0xc>`);
+    None when it goes to another function. Kotlin names contain '<', '>', '+' and ';': the label is all of the text
+    between the first '<' and the last '>', and is the function's name, alone or with an offset."""
+    m = re.match(r'^(?:\w+, )?([0-9a-f]+) <(.+)>$', rest.strip())
+    if m and (m.group(2) == name or m.group(2).startswith(name + '+0x')
+              and re.fullmatch(r'[0-9a-f]+', m.group(2)[len(name) + 3:])):
+        return int(m.group(1), 16)
+    return None
+
+
+def grows(name, insns, words):
+    """Whether a loop of the function takes stack on every pass: an instruction that takes a constant (sub sp, #N;
+    add sp, rN with a negative number) lies on a way back to itself along which more is taken than given back. An
+    instruction that sets sp anew (mov sp, r7) cuts every way through it. words: the literal pools."""
+    if not any(rest.startswith('sp,') and not (CONSTANT_STEP.match(op) and CONSTANT.match(rest))
+               for _, op, rest in insns):
+        return False                            # sp only moves by constants: nothing gives back an alloca
+    n = len(insns)
+    index = {at: i for i, (at, _, _) in enumerate(insns)}
+    change, cut, succ, takes = [0] * n, set(), [[] for _ in range(n)], []
+    value = {}                                  # register -> the constant it holds, followed in address order
+    for i, (at, op, rest) in enumerate(insns):
+        args = rest.split('@')[0].split(';')[0].strip()
+        if op.startswith('.'):                  # data: no instruction goes on into it
+            cut.add(i)
+            value = {}
+            continue
+        a = [x.strip() for x in args.split(',')]
+        e = sp_change(op, args, value.get(a[-1]))
+        literal = re.search(r'@ \(?([0-9a-f]+)[ )]', rest)
+        if re.match(r'ldr(\.[nw])?$', op) and a[1:2] == ['[pc'] and literal and int(literal.group(1), 16) in words:
+            value[a[0]] = words[int(literal.group(1), 16)]
+        elif re.match(r'mov[ws]?(\.w)?$', op) and re.match(r'^\w+, #\d+$', args):
+            value[a[0]] = int(args.split('#')[1])
+        elif op == 'mov' and len(a) == 2 and a[1] in value:
+            value[a[0]] = value[a[1]]
+        elif op.startswith('bl') and not BRANCH.match(op):
+            value = {r: v for r, v in value.items() if r not in ('r0', 'r1', 'r2', 'r3', 'ip', 'r12', 'lr')}
+        elif not (op.startswith(('str', 'cmp', 'cmn', 'tst', 'teq', 'cb', 'push', 'it', 'bx')) or BRANCH.match(op)):
+            for r in written(op, args, a):
+                value.pop(r, None)
+        end = stops(op, args)
+        if e is not None and plain(op) != re.sub(r'\.(?:[nw]|32|64)$', '', op) and not end:
+            return False                        # sp moves under a condition: not followed
+        if e == 'set':
+            cut.add(i)
+        elif e and not end:
+            change[i] = e
+            if e > 0 and args.startswith('sp,'):
+                takes.append(i)
+        to = branch_target(rest, name)
+        nxt, there = [i + 1] if i + 1 < n else [], [index[to]] if to in index else []
+        if end:
+            succ[i] = nxt if end == 'conditional' else []
+        elif op.startswith(('cbz', 'cbnz')):
+            succ[i] = nxt + there
+        elif BRANCH.match(op):
+            succ[i] = (nxt if BRANCH.match(op).group(1) else []) + there
+        else:
+            succ[i] = nxt
+    if not any(insns[i][1][0] != '.' for i in cut):
+        return False                            # no frame pointer to give the stack back from: no alloca
+    succ = [[j for j in s if j not in cut] for s in succ]
+    pred = [[] for _ in range(n)]
+    for i, s in enumerate(succ):
+        for j in s:
+            pred[j].append(i)
+
+    def reach(start, edges):
+        seen, todo = set(), list(edges[start])
+        while todo:
+            i = todo.pop()
+            if i not in seen:
+                seen.add(i)
+                todo.extend(edges[i])
+        return seen
+
+    entry = reach(0, succ) | {0}
+    for t in takes:
+        loop = reach(t, succ) & reach(t, pred) if t in entry else set()
+        depth, todo = {t: 0}, [t] if t in loop else []
+        while todo:                             # the stack taken since t, along the ways of the loop
+            u = todo.pop()
+            for v in succ[u]:
+                if v in loop and v not in depth:
+                    depth[v] = depth[u] + change[u]
+                    todo.append(v)
+                elif v in loop and depth[v] != depth[u] + change[u]:
+                    return True                 # two ways to v take different amounts: one way round takes more
+    return False
+
+
+def loops(disasm, words):
+    """The functions with a loop that takes stack on every pass, as GCC's alloca() of constant size in a loop does.
+    A call is taken to return, also one of a function that cannot return: what follows it is then counted as a way
+    on, which can only add a loop to the report, never take one out of it. words: the literal pools."""
+    return {name for name, insns in functions(disasm) if grows(name, insns, words)}
 
 
 def of_image(elf):
