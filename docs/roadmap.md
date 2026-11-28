@@ -120,32 +120,32 @@ calling convention.
 
 | `--cpu` | Architecture | FPU | Tested on QEMU's | Checked | selftest: flash | RAM |
 |---|---|---|---|---|---|---|
-| `cortex-m0` | ARMv6-M | none | `b-l475e-iot01a` (an STM32L475), a Cortex-M4F | the selftest | 121.9 KB | 18.5 KB |
-| `cortex-m0plus` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all; difftest | 121.9 KB | 18.5 KB |
-| `cortex-m1` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | the selftest | 121.9 KB | 18.5 KB |
-| `cortex-m3` | ARMv7-M | none | `mps2-an385`, a Cortex-M3 | run_all | 131.6 KB | 18.5 KB |
-| `cortex-m4` | ARMv7E-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all | 131.5 KB | 18.5 KB |
-| `cortex-m4f`, the default | ARMv7E-M | FPv4, single precision | `b-l475e-iot01a`, a Cortex-M4F | run_all, also under GC stress; difftest; an STM32L431 board | 131.2 KB | 18.5 KB |
-| `cortex-m7` | ARMv7E-M | FPv5, double precision | `mps2-an500`, a Cortex-M7 | run_all | 130.1 KB | 18.5 KB |
-| `cortex-m7-sp` | ARMv7E-M | FPv5, single precision | `mps2-an500`, a Cortex-M7 | the selftest | 131.0 KB | 18.5 KB |
-| `cortex-m23` | ARMv8-M Baseline | none | `mps2-an505`, a Cortex-M33 | run_all | 121.1 KB | 18.5 KB |
-| `cortex-m33` | ARMv8-M Mainline | none | `mps2-an505`, a Cortex-M33 | run_all; difftest | 131.5 KB | 18.5 KB |
-| `cortex-m33f` | ARMv8-M Mainline | FPv5, single precision | `mps2-an505`, a Cortex-M33 | run_all | 131.1 KB | 18.5 KB |
-| `cortex-m55` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | run_all; difftest | 126.1 KB | 18.5 KB |
-| `cortex-m55-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 130.3 KB | 18.5 KB |
-| `cortex-m55-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 131.5 KB | 18.5 KB |
-| `cortex-m85` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | the selftest | 127.7 KB | 18.5 KB |
-| `cortex-m85-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 129.8 KB | 18.5 KB |
-| `cortex-m85-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 131.0 KB | 18.5 KB |
-| `cortex-a5` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 117.0 KB | 18.2 KB |
-| `cortex-a7` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | run_all, also under GC stress; difftest | 116.2 KB | 18.2 KB |
-| `cortex-a7-nofp` | ARMv7-A, built as Thumb-2 code | none | `virt`, a Cortex-A7 | run_all | 115.2 KB | 18.2 KB |
-| `cortex-a8` | ARMv7-A, built as Thumb-2 code | VFPv3 and NEON | `virt`, a Cortex-A7 | the selftest | 116.9 KB | 18.2 KB |
-| `cortex-a9` | ARMv7-A, built as Thumb-2 code | VFPv3-D16 | `virt`, a Cortex-A7 | the selftest | 115.6 KB | 18.2 KB |
-| `cortex-a15` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 114.7 KB | 18.2 KB |
-| `cortex-r5` | ARMv7-R, built as Thumb-2 code | none | `mps3-an536`, a Cortex-R52 | run_all | 116.1 KB | 18.2 KB |
-| `cortex-r5f` | ARMv7-R, built as Thumb-2 code | VFPv3-D16 | `mps3-an536`, a Cortex-R52 | the selftest | 115.2 KB | 18.2 KB |
-| `cortex-r52` | ARMv8-R, built as Thumb-2 code | FP-ARMv8 and NEON | `mps3-an536`, a Cortex-R52 | run_all, also under GC stress; difftest for 16 of its programs | 117.1 KB | 18.2 KB |
+| `cortex-m0` | ARMv6-M | none | `b-l475e-iot01a` (an STM32L475), a Cortex-M4F | the selftest | 113.5 KB | 18.5 KB |
+| `cortex-m0plus` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all; difftest | 113.5 KB | 18.5 KB |
+| `cortex-m1` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | the selftest | 113.5 KB | 18.5 KB |
+| `cortex-m3` | ARMv7-M | none | `mps2-an385`, a Cortex-M3 | run_all | 121.0 KB | 18.5 KB |
+| `cortex-m4` | ARMv7E-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all | 121.0 KB | 18.5 KB |
+| `cortex-m4f`, the default | ARMv7E-M | FPv4, single precision | `b-l475e-iot01a`, a Cortex-M4F | run_all, also under GC stress; difftest; an STM32L431 board | 120.7 KB | 18.5 KB |
+| `cortex-m7` | ARMv7E-M | FPv5, double precision | `mps2-an500`, a Cortex-M7 | run_all | 119.3 KB | 18.5 KB |
+| `cortex-m7-sp` | ARMv7E-M | FPv5, single precision | `mps2-an500`, a Cortex-M7 | the selftest | 120.2 KB | 18.5 KB |
+| `cortex-m23` | ARMv8-M Baseline | none | `mps2-an505`, a Cortex-M33 | run_all | 113.1 KB | 18.5 KB |
+| `cortex-m33` | ARMv8-M Mainline | none | `mps2-an505`, a Cortex-M33 | run_all; difftest | 120.9 KB | 18.5 KB |
+| `cortex-m33f` | ARMv8-M Mainline | FPv5, single precision | `mps2-an505`, a Cortex-M33 | run_all | 120.6 KB | 18.5 KB |
+| `cortex-m55` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | run_all; difftest | 115.4 KB | 18.5 KB |
+| `cortex-m55-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 119.6 KB | 18.5 KB |
+| `cortex-m55-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 120.8 KB | 18.5 KB |
+| `cortex-m85` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | the selftest | 117.1 KB | 18.5 KB |
+| `cortex-m85-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 119.1 KB | 18.5 KB |
+| `cortex-m85-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 120.4 KB | 18.5 KB |
+| `cortex-a5` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 117.5 KB | 18.2 KB |
+| `cortex-a7` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | run_all, also under GC stress; difftest | 116.7 KB | 18.2 KB |
+| `cortex-a7-nofp` | ARMv7-A, built as Thumb-2 code | none | `virt`, a Cortex-A7 | run_all | 115.7 KB | 18.2 KB |
+| `cortex-a8` | ARMv7-A, built as Thumb-2 code | VFPv3 and NEON | `virt`, a Cortex-A7 | the selftest | 117.4 KB | 18.2 KB |
+| `cortex-a9` | ARMv7-A, built as Thumb-2 code | VFPv3-D16 | `virt`, a Cortex-A7 | the selftest | 116.1 KB | 18.2 KB |
+| `cortex-a15` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 115.2 KB | 18.2 KB |
+| `cortex-r5` | ARMv7-R, built as Thumb-2 code | none | `mps3-an536`, a Cortex-R52 | run_all | 116.7 KB | 18.2 KB |
+| `cortex-r5f` | ARMv7-R, built as Thumb-2 code | VFPv3-D16 | `mps3-an536`, a Cortex-R52 | the selftest | 115.7 KB | 18.2 KB |
+| `cortex-r52` | ARMv8-R, built as Thumb-2 code | FP-ARMv8 and NEON | `mps3-an536`, a Cortex-R52 | run_all, also under GC stress; difftest for 16 of its programs | 117.7 KB | 18.2 KB |
 | `arm1176jzf-s` | ARMv6KZ, built as ARM code | VFPv2 | `raspi0` (a Raspberry Pi Zero), an ARM1176JZF-S | run_all; difftest for 16 of its programs | 147.9 KB | 18.2 KB |
 | `arm926ej-s` | ARMv5TEJ, built as ARM code | none | `versatilepb` (an ARM Versatile/PB), an ARM926EJ-S | run_all; difftest for 16 of its programs | 152.3 KB | 18.2 KB |
 | `arm7tdmi` | ARMv4T, built as ARM code | none | `versatilepb` with a TI925T (`-cpu ti925t`), an ARMv4T core | run_all; difftest for 16 of its programs | 154.2 KB | 18.2 KB |
@@ -155,7 +155,9 @@ calling convention.
   core whose code its Cortex-M4F does not run: the Cortex-M7, the cores of ARMv8-M and ARMv8.1-M, and those of
   the A and R profiles, and the ARM cores from before the Cortex names. For those last three kinds three more are
   skipped, whose Kotlin code programs the System Control Block or the SysTick of a Cortex-M: `isr_init_window`,
-  `isr_init_window_tls` and the example `irq`.
+  `isr_init_window_tls` and the example `irq`. `qbuild_hvc`, which takes an exception to the Hyp mode of
+  `mps3-an536`, runs only for the cores of that machine (`cortex-r52`, `cortex-r5`, `cortex-r5f`) and is skipped for
+  every other core.
 - **The selftest** means that `python tests/run_all.py --cpu CORE selftest` passes and nothing else was run. The
   Cortex-A and Cortex-R cores with this word differ from the core of their machine in the `-mcpu` value, the FPU
   and its multilib.

@@ -304,12 +304,12 @@ python tools/symbolize.py build/exc/exc.elf exc.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: exc.elf  text 55284  data 80  bss 10540  stack 49152
+qbuild: exc.elf  text 55236  data 80  bss 10556  stack 49152
 exception checks failed mask = 0  OK   (gcs=6)
 now an uncaught one (expected to stop with a report):
 Uncaught Kotlin exception: PanelError: panel error -5
-    at 0x0800a150  PanelError#<init>(kotlin.Int){}+0x1e4
-    at 0x08002b5c  run_main+0x8b4
+    at 0x0800a07c  PanelError#<init>(kotlin.Int){}+0x1e4
+    at 0x08002b28  run_main+0x880
         run_main (main.c:23)
     at 0x08001a96  start_c+0xaa
         start_c (start.c:110)
@@ -334,12 +334,12 @@ python tools/symbolize.py build/exc/exc.elf exc.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: exc.elf  text 57428  data 80  bss 10540  stack 49152
+qbuild: exc.elf  text 57332  data 80  bss 10556  stack 49152
 exception checks failed mask = 0  OK   (gcs=6)
 now an uncaught one (expected to stop with a report):
 Uncaught Kotlin exception: PanelError: panel error -5
-    at 0x0800a834  PanelError#<init>(kotlin.Int){}+0x1c0
-    at 0x08002c2c  run_main+0x984
+    at 0x0800a738  PanelError#<init>(kotlin.Int){}+0x1c0
+    at 0x08002bb6  run_main+0x90e
         #check(kotlin.Int){} (exceptions.kt:8) [inlined]
         #deep(kotlin.Int;kotlin.Int){}kotlin.Int (exceptions.kt:9) [inlined]
         #uncaught(kotlin.Int){}kotlin.Int (exceptions.kt:42) [inlined]
@@ -353,7 +353,7 @@ qemu: exit 98
 
 Under each frame, the functions inlined at that call are listed innermost first, each with its file and line,
 then the function that holds them (`arm-none-eabi-addr2line -i`). kotlinc-native warns
-`unsupported combination of flags: -opt and -g` and builds the program, here 2,144 bytes larger. The C files need
+`unsupported combination of flags: -opt and -g` and builds the program, here 2,096 bytes larger. The C files need
 `-g` too, which qbuild gives them and which takes no flash: without it, the Kotlin functions that LTO inlined into a
 C function (here into `run_main`) are not listed. On a board, compile the C files with `-g`
 ([porting.md](porting.md#compiling-the-runtime)), save what the UART printed and pass that file the same way; the
@@ -363,11 +363,11 @@ symbolize.py also reads the log on stdin (`python tools/symbolize.py build/exc/e
 addresses given as arguments:
 
 ```
-python tools/symbolize.py build/exc/exc.elf 0x08002c2c
+python tools/symbolize.py build/exc/exc.elf 0x08002bb6
 ```
 
 ```
-0x08002c2c  run_main+0x984
+0x08002bb6  run_main+0x90e
         #check(kotlin.Int){} (exceptions.kt:8) [inlined]
         #deep(kotlin.Int;kotlin.Int){}kotlin.Int (exceptions.kt:9) [inlined]
         #uncaught(kotlin.Int){}kotlin.Int (exceptions.kt:42) [inlined]
@@ -404,19 +404,21 @@ python tools/symbolize.py build/trace/trace.elf trace.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: trace.elf  text 53676  data 80  bss 18732  stack 40960
+qbuild: trace.elf  text 53628  data 80  bss 18748  stack 40960
 Uncaught Kotlin exception: kotlin.IllegalStateException: boot failed at sensor 3
-    at 0x08009d98  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x90
-    at 0x08009d38  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
-    at 0x08009d38  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08009cc8  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x90
+    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
     at 0x0800230c  run_main+0x64
-        run_main (trace.kt:10)
+        #main(){} (trace.kt:10) [inlined]
+        main (kotlin_main.c:23) [inlined]
+        run_main (start.c:94)
     at 0x08001a96  start_c+0xaa
         start_c (start.c:110)
 Caused by: SensorMissing: sensor 3 not answering
-    at 0x08009cf2  SensorMissing#<init>(kotlin.Int){}+0x1ea
-    at 0x08009d8e  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x86
-    at 0x08009d38  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08009c22  SensorMissing#<init>(kotlin.Int){}+0x1ea
+    at 0x08009cbe  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x86
+    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
     ... and 3 more common stack frames skipped
 kmicro panic: uncaught Kotlin exception
 qemu: exit 98
@@ -427,7 +429,7 @@ report ends that exception's frames with a line that says so, and a report that 
 with one too:
 
 ```
-    at 0x08009d38  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
     ... more frames left out (KM_TRACE_MAX is 12)
 Caused by: ... more exceptions left out (KM_REPORT_MAX is 16)
 ```
@@ -467,9 +469,9 @@ python tools/symbolize.py build/fault/fault.elf fault.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: fault.elf  text 49300  data 80  bss 18732  stack 40960
-kmicro fault: null pointer access (MemManage) at 0x08009522  Sub#describe(){}kotlin.String+0xfe
-    sp 0x2000fec8  lr 0x20000968  cfsr 0x00000082  hfsr 0x00000000  mmfar 0x0000000c  bfar 0x00000000
+qbuild: fault.elf  text 49220  data 80  bss 18748  stack 40960
+kmicro fault: null pointer access (MemManage) at 0x0800943a  Sub#describe(){}kotlin.String+0xfe
+    sp 0x2000fec8  lr 0x20000970  cfsr 0x00000082  hfsr 0x00000000  mmfar 0x0000000c  bfar 0x00000000
 qemu: exit 99
 ```
 
@@ -507,7 +509,7 @@ call.
 - `python -m unittest discover -s tests/unit` tests the tools. Most of its tests need no toolchain. The others are
   skipped without one: they compile or assemble for the cores (among them the table of cores, what insn_check
   allows, the code of the runtime's array copies) or run C programs on QEMU (the start code's fault report and
-  guards, on three cores).
+  guards, on eight cores).
 - CI ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs the unit tests and run_all, also with `--stress`,
   on every pull request, on Linux and (without `--stress`) on Windows, and run_all for some of the other cores
   (`--cpu`; [CONTRIBUTING.md](../CONTRIBUTING.md#tests) names them); it runs difftest on main and
