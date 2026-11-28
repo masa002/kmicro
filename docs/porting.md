@@ -129,7 +129,7 @@ The files are `runtime/*.c`, `runtime/*.cpp` and `runtime/dtoa/*.cpp`.
 | `-ffunction-sections -fdata-sections` | `--gc-sections` drops what the program does not use |
 | `-fexceptions -funwind-tables` | a Kotlin exception unwinds through runtime functions (`ThrowException`, the array functions). Without unwind tables they get `[cantunwind]` entries, the unwinder stops there, and every exception is reported as uncaught, exit 98. `runtime/eh.c` stops the build without `-fexceptions` |
 | `-std=c++17 -fno-rtti` | the `.cpp` files only |
-| `-g` (optional) | debug information, which takes no flash: with `kbuild.py --kotlinc -g`, `tools/symbolize.py` then names the Kotlin functions that LTO inlined into C functions, with file and line ([how-it-works.md](how-it-works.md#reading-a-stack-trace)). The exceptions test below, its Kotlin built with `--kotlinc -g`, is 57,436 bytes of text with or without `-g` on the C side |
+| `-g` (optional) | debug information, which takes no flash: with `kbuild.py --kotlinc -g`, `tools/symbolize.py` then names the Kotlin functions that LTO inlined into C functions, with file and line ([how-it-works.md](how-it-works.md#reading-a-stack-trace)). The exceptions test below, its Kotlin built with `--kotlinc -g`, is 57,332 bytes of text with or without `-g` on the C side |
 | `-I runtime` | `kmicro.h` |
 | `-D KM_HEAP_BYTES=32768`, ... | the sizes ([how-it-works.md](how-it-works.md#sizes)) |
 
@@ -503,9 +503,9 @@ build\board\k.o
 exception checks failed mask = 0  OK   (gcs=6)
 now an uncaught one (expected to stop with a report):
 Uncaught Kotlin exception: PanelError: panel error -5
-    at 0x0800a154
-    at 0x08005468
-    at 0x080043a2
+    at 0x0800a07c
+    at 0x08005330
+    at 0x0800429e
 kmicro panic: uncaught Kotlin exception
 exit 98
 ```
@@ -547,7 +547,7 @@ purpose. For a board, replace `start.c` and `l475.ld` with its own and write the
   writes the heap. Make the guard larger than the largest frame of the image (`python tools/frames.py app.elf`):
   a function with a larger frame can move the stack pointer past a smaller guard without writing into it, and the
   calls below it then write the heap with no fault. The runtime's C code has frames of up to 1024 bytes (the
-  unwinder) and the standard library of up to 2984 bytes (the character-class tables of `Regex`); a program without
+  unwinder) and the standard library of up to 2976 bytes (the character-class tables of `Regex`); a program without
   `Regex` can do with a 2 KB guard if frames.py shows nothing larger. PRIVDEFENA keeps the default memory map everywhere else, and SHCSR turns on the MemManage,
   BusFault and UsageFault handlers.
 - **The guards on other cores.** ARMv6-M and ARMv7-M have the same MPU registers (`MPU_RBAR`, `MPU_RASR`), and a

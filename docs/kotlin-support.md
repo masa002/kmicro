@@ -45,7 +45,7 @@ from the Cortex-M0 to the Cortex-M85, and what was checked on each.
 | annotations, @OptIn/@RequiresOptIn, @Deprecated | works | |
 | unsigned types, bitwise ops, overflow, numeric conversions | works | |
 | tailrec | works | 100000 deep |
-| deep recursion | partly | no StackOverflowError: on the qemu-l475 target an MPU guard below the stack stops the program with 'kmicro fault: stack overflow' (exit 99); a board needs the same guard, 4 KB there: larger than any frame of the runtime (1024 B) and of the standard library (2984 B, `Regex`), so only a larger frame of the program could step over it |
+| deep recursion | partly | no StackOverflowError: on the qemu-l475 target an MPU guard below the stack stops the program with 'kmicro fault: stack overflow' (exit 99); a board needs the same guard, 4 KB there: larger than any frame of the runtime (1024 B) and of the standard library (2976 B, `Regex`), so only a larger frame of the program could step over it |
 | large constant-size local arrays | partly | placed on the stack (up to 64 KB per function); kbuild warns above 512 B (`--stack-array-limit`, `--stack-array-error`); `tools/frames.py` shows the largest frames |
 | reading a non-null property before it is initialised (null read) | partly | the host segfaults; on qemu-l475 kmicro stops with 'kmicro fault: null pointer access' (exit 99), not a catchable exception |
 | public function with a backtick name containing spaces | does not work | the C export of -p static fails, and kbuild names the cause; private/internal works |
@@ -109,8 +109,8 @@ from the Cortex-M0 to the Cortex-M85, and what was checked on each.
 | kotlin.math | partly | newlib libm: results within 2 ulp of stock |
 | unsigned types: arithmetic, parsing, printing | works | |
 | **Regex** | | |
-| matches/find/findAll/groups/named groups/replace/split, options | partly | does not fit 256 KB of flash without `--size`: a program that uses Regex is about 369 KB of flash (243 KB with `--size`), and kbuild warns when a program uses it; the first pattern keeps 11.5 KB of the heap and three small ones need a 20 KB heap ([costs](writing-kotlin.md#memory)) |
-| lookaround, backreferences, lazy/possessive, Unicode classes | partly | does not fit 256 KB of flash without `--size`, as every use of Regex; `\p{L}` alone runs on the 16 KB heap (13.4 KB kept); about 30 patterns created in one function run out of memory even at 64 KB (`d_known_regex_heap`) |
+| matches/find/findAll/groups/named groups/replace/split, options | partly | does not fit 256 KB of flash without `--size`: a program that uses Regex is about 325 KB of flash (243 KB with `--size`), and kbuild warns when a program uses it; the first pattern keeps 11.5 KB of the heap and three small ones peak at 15.7 KB, nearly the whole 16 KB heap ([costs](writing-kotlin.md#memory)) |
+| lookaround, backreferences, lazy/possessive, Unicode classes | partly | does not fit 256 KB of flash without `--size`, as every use of Regex; `\p{L}` alone runs on the 16 KB heap (13.1 KB kept); about 30 patterns created in one function run out of memory even at 64 KB (`d_known_regex_heap`) |
 | many patterns, one after the other | partly | the engine keeps the tables of the character classes it has met (about 17 KB after 20 different patterns), and they end up spread over the heap: a pattern that needs one large block then finds none although memory is free. A class with a supplementary character (`[😀-😂]`) needs 16 KB in one piece. `GC.collect()` after a pattern is made or dropped keeps the free memory together: `d_regex_spread` runs its patterns on a 48 KB heap that way, and stops at the 37th without it, on 64 KB too ([why](writing-kotlin.md#memory)) |
 | deep backtracking over long input | does not work | needs ~64 KB of stack; stops with 'kmicro fault: stack overflow' (exit 99) |
 | RegexOption.CANON_EQ | not supported | throws IllegalArgumentException: 'RegexOption.CANON_EQ is not supported on kmicro' |

@@ -24,22 +24,22 @@ compared with the same program without it.
 
 | Feature | Flash (`--size`) | Heap kept | Heap peak | Stack |
 |---|---|---|---|---|
-| one `Regex`: `Regex("[a-z]+[0-9]").containsMatchIn("abc1")` | 317.8 KB (199.2 KB) | 11,768 B | 13,360 B | 4,684 B |
-| three small `Regex` patterns | 318.9 KB (199.7 KB) | 12,080 B | 16,344 B: out of memory on the default 16 KB heap, runs at 20 KB | 4,748 B |
-| `"3.14".toDouble()` | 49.2 KB (42.7 KB), and 1 KB of RAM for the native-memory arena | 48 B | 136 B | 1,348 B |
-| `"Grüße".uppercase()`, `"ÉCOLE".lowercase()`; ASCII text takes the same flash | 44.6 KB (34.4 KB) | 0 B | 56 B: the result strings | 452 B |
-| `Char.isLetter()` on `'é'` and `'ж'` | 3.6 KB (3.4 KB) | 0 B | 0 B | 148 B |
-| `Char.category` | 31.0 KB (23.9 KB) | 984 B: the 30 `CharCategory` entries | 984 B | 844 B |
+| one `Regex`: `Regex("[a-z]+[0-9]").containsMatchIn("abc1")` | 276.6 KB (199.1 KB) | 11,768 B | 13,360 B | 4,708 B |
+| three small `Regex` patterns | 277.5 KB (199.6 KB) | 11,768 B | 16,032 B: runs on the default 16 KB heap | 4,772 B |
+| `"3.14".toDouble()` | 46.9 KB (42.5 KB), and 1 KB of RAM for the native-memory arena | 48 B | 136 B | 1,348 B |
+| `"Grüße".uppercase()`, `"ÉCOLE".lowercase()`; ASCII text takes the same flash | 40.1 KB (34.4 KB) | 0 B | 56 B: the result strings | 460 B |
+| `Char.isLetter()` on `'é'` and `'ж'` | 3.7 KB (3.5 KB) | 0 B | 0 B | 64 B |
+| `Char.category` | 27.6 KB (23.9 KB) | 984 B: the 30 `CharCategory` entries | 984 B | 852 B |
 | `val buf = ByteArray(4096)` in a function | 0.4 KB (0.1 KB) | 0 B | 0 B | 4,148 B |
-| one `throw`, caught in the same function | 0.5 KB (0.4 KB) | 0 B | 112 B: the exception and its stack trace | 1,056 B |
+| one `throw`, caught in the same function | 0.4 KB (0.4 KB) | 0 B | 112 B: the exception and its stack trace | 1,064 B |
 
 - **Flash** is the growth of the image, without and with `kbuild.py --size`. Parts are shared: the features do not
-  add up. A program that uses one `Regex` is 369 KB of flash (243 KB with `--size`), against the STM32L431's 256 KB.
+  add up. A program that uses one `Regex` is 325 KB of flash (243 KB with `--size`), against the STM32L431's 256 KB.
 - **Heap kept** is still live after the call and a full collection: tables the standard library keeps for good.
 - **Heap peak** is the most live data during the call, measured with `-D KM_GC_STRESS=1` (a collection before every
-  allocation). A heap needs more than that, because free memory comes in pieces: three `Regex` patterns peak at
-  16,344 B and stop on the 16 KB heap with
-  `kmicro: out of memory: wanted 72 B, live after GC 16160 of 16384 B, largest free 32 B in 14 free blocks`.
+  allocation). A heap needs more than that when free memory comes in pieces: three `Regex` patterns peak at
+  16,032 B and still run on the 16 KB heap, but patterns made one after the other can stop a heap four times as
+  large that has the memory, in pieces too small (below).
 - **Stack** is the deepest the stack went below the caller, a collection inside the call included.
 - Number parsing (`toDouble`, `toFloat`, `toDoubleOrNull`) does not use `Regex`. Its scratch memory comes from the
   1 KB native-memory arena (`KM_INTEROP_BYTES`), not from the heap.
@@ -82,7 +82,7 @@ compared with the same program without it.
    A local array of constant size that never leaves its function lives on the stack (Kotlin/Native, up to 64 KB per function). Keep a big buffer in a top-level val or a class field; --stack-array-limit sets the limit. tools/frames.py shows the frames after linking.
    build\buf\k.o
    $ python tools/qbuild.py build/buf/buf.elf targets/common/kotlin_main.c build/buf/k.o
-   qbuild: buf.elf  text 50588  data 80  bss 18732  stack 40960
+   qbuild: buf.elf  text 50540  data 80  bss 18748  stack 40960
    $ python tools/frames.py build/buf/buf.elf --top 3
    largest stack frames of buf.elf (bytes a call takes, LTO-merged):
        4160  run_main
@@ -101,7 +101,7 @@ compared with the same program without it.
    guard below the stack stops the program with `kmicro fault: stack overflow` (exit 99) before the stack reaches
    `.bss`; a board without such a guard ([porting.md](porting.md#optional-a-fault-report-and-mpu-guards)) lets the
    stack run into the heap. The guard is 4 KB, larger than any frame of the runtime's C code (1024 bytes at most)
-   and of the standard library (2984 bytes, in `Regex`), so a call cannot step over it; only a function of your own
+   and of the standard library (2976 bytes, in `Regex`), so a call cannot step over it; only a function of your own
    with a larger frame could (rule 4, `tools/frames.py`). qbuild's size line shows the RAM above the guard
    (`stack 40960` above); on `qemu-l475` the guard, the 256 unused bytes below it and its alignment take 4352 to
    8444 bytes, which the size line counts neither as `bss` nor as stack.
@@ -115,7 +115,7 @@ compared with the same program without it.
 When the heap runs out, the program stops; it cannot catch this:
 
 ```
-kmicro: out of memory: wanted 72 B, live after GC 16160 of 16384 B, largest free 32 B in 14 free blocks
+kmicro: out of memory: wanted 264 B, live after GC 15936 of 16384 B, largest free 168 B in 8 free blocks
 kmicro panic: out of memory
 ```
 
@@ -134,7 +134,7 @@ stays at the start (rule 1), and call `GC.collect()` (`kotlin.native.runtime.GC`
 long-lived was built or dropped. [tests/diff/d_regex_spread.kt](../tests/diff/d_regex_spread.kt) uses Regex
 patterns in 67 calls, one after the other, with a collection after each, and runs on a 48 KB heap. Without the
 collections it stops at the 37th, which needs one block of 16 KB, on a 64 KB heap too:
-`wanted 16080 B, live after GC 20456 of 65536 B, largest free 3024 B in 54 free blocks`.
+`wanted 16080 B, live after GC 20144 of 65536 B, largest free 3224 B in 55 free blocks`.
 
 Native memory (`nativeHeap`, `memScoped`, `cstr`) comes from its own arena of `KM_INTEROP_BYTES` (1 KB), which
 `toDouble` also uses for scratch. Freed blocks are reused in any order and merged with free neighbours. A request that
