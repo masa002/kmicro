@@ -64,6 +64,17 @@ class Frameless(unittest.TestCase):
             self.assertEqual(difftest.frameless(b'Uncaught Kotlin exception: kotlin.Error\n' + frame + b'end\n'),
                              b'Uncaught Kotlin exception: kotlin.Error\nend\n', frame)
 
+    def test_the_line_under_a_trace_that_kmicro_cut_goes(self):
+        # runtime/eh.c prints it under a trace of more than KM_TRACE_MAX frames; the stock runtime has no such limit.
+        # The line for exceptions that the report left out stays: the stock runtime prints those exceptions
+        kmicro = (b'Uncaught Kotlin exception: kotlin.IllegalStateException: deep\n    at 0x08001234\n'
+                  b'    ... more frames left out (KM_TRACE_MAX is 12)\n'
+                  b'Caused by: ... more exceptions left out (KM_REPORT_MAX is 16)\n')
+        self.assertEqual(difftest.frameless(kmicro), b'Uncaught Kotlin exception: kotlin.IllegalStateException: deep\n'
+                         b'Caused by: ... more exceptions left out (KM_REPORT_MAX is 16)\n')
+        before = b'    ... more frames left out (KM_TRACE_MAX is 12)\n'     # printed by the program itself
+        self.assertEqual(difftest.frameless(before + kmicro)[:len(before)], before)
+
     def test_only_frame_lines_of_the_report_go(self):
         # the program's own output and the lines of an exception's message stay, also when they begin with "at "
         before = b'value\nat index 3: 7\n  at once\n    at 0x08001234\n... and 2 more common stack frames skipped\n'
