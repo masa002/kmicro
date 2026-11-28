@@ -1,1 +1,3 @@
+autotune false, targetHeapBytes 16384, minHeapBytes 16384, maxHeapBytes 16384, pauseOnTargetHeapOverflow true
+regularGCInterval 106751991d 4h 0m 54.775s
 kmicro panic: GC.autotune (heap tuning) is not supported on kmicro

@@ -71,8 +71,12 @@ fun worker() {
     println(Worker.current)
 }
 
+// The tuning properties of GC: what is true of kmicro's one arena, collected when it is full; setting one stops.
 @CName("k_gc_tuning")
 fun gcTuning() {
+    println("autotune ${GC.autotune}, targetHeapBytes ${GC.targetHeapBytes}, minHeapBytes ${GC.minHeapBytes}, " +
+        "maxHeapBytes ${GC.maxHeapBytes}, pauseOnTargetHeapOverflow ${GC.pauseOnTargetHeapOverflow}")
+    println("regularGCInterval ${GC.regularGCInterval}")
     GC.autotune = false
 }
 

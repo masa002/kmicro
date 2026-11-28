@@ -43,30 +43,26 @@ void Kotlin_Monitor_wait(void *monitor, int64_t timeout_ms) { THREADS; }
 void Kotlin_Monitor_notify(void *monitor) { THREADS; }
 void Kotlin_Monitor_notifyAll(void *monitor) { THREADS; }
 
-/* ---- kotlin.native.runtime.GC tuning: the heap is one KM_HEAP_BYTES arena, collected when it is full ---- */
+/* ---- kotlin.native.runtime.GC tuning: the heap is one KM_HEAP_BYTES arena, collected when it is full ----
+ * The getters that have an answer for it are in system.c; heapTriggerCoefficient and targetHeapUtilization have
+ * none, and nothing can be tuned. */
 
 #define GC_TUNING(prop) UNSUPPORTED("GC." prop " (heap tuning)")
-bool Kotlin_native_internal_GC_getTuneThreshold(ObjHeader *gc) { GC_TUNING("autotune"); }
 void Kotlin_native_internal_GC_setTuneThreshold(ObjHeader *gc, bool v) { GC_TUNING("autotune"); }
-int64_t Kotlin_native_internal_GC_getRegularGCIntervalMicroseconds(ObjHeader *gc) { GC_TUNING("regularGCInterval"); }
 void Kotlin_native_internal_GC_setRegularGCIntervalMicroseconds(ObjHeader *gc, int64_t v)
 {
     GC_TUNING("regularGCInterval");
 }
-int64_t Kotlin_native_internal_GC_getTargetHeapBytes(ObjHeader *gc) { GC_TUNING("targetHeapBytes"); }
 void Kotlin_native_internal_GC_setTargetHeapBytes(ObjHeader *gc, int64_t v) { GC_TUNING("targetHeapBytes"); }
 double Kotlin_native_internal_GC_getTargetHeapUtilization(ObjHeader *gc) { GC_TUNING("targetHeapUtilization"); }
 void Kotlin_native_internal_GC_setTargetHeapUtilization(ObjHeader *gc, double v) { GC_TUNING("targetHeapUtilization"); }
-int64_t Kotlin_native_internal_GC_getMinHeapBytes(ObjHeader *gc) { GC_TUNING("minHeapBytes"); }
 void Kotlin_native_internal_GC_setMinHeapBytes(ObjHeader *gc, int64_t v) { GC_TUNING("minHeapBytes"); }
-int64_t Kotlin_native_internal_GC_getMaxHeapBytes(ObjHeader *gc) { GC_TUNING("maxHeapBytes"); }
 void Kotlin_native_internal_GC_setMaxHeapBytes(ObjHeader *gc, int64_t v) { GC_TUNING("maxHeapBytes"); }
 double Kotlin_native_internal_GC_getHeapTriggerCoefficient(ObjHeader *gc) { GC_TUNING("heapTriggerCoefficient"); }
 void Kotlin_native_internal_GC_setHeapTriggerCoefficient(ObjHeader *gc, double v)
 {
     GC_TUNING("heapTriggerCoefficient");
 }
-bool Kotlin_native_internal_GC_getPauseOnTargetHeapOverflow(ObjHeader *gc) { GC_TUNING("pauseOnTargetHeapOverflow"); }
 void Kotlin_native_internal_GC_setPauseOnTargetHeapOverflow(ObjHeader *gc, bool v)
 {
     GC_TUNING("pauseOnTargetHeapOverflow");
