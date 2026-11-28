@@ -212,13 +212,23 @@ def _unescape(text):
 
 
 def def_properties(def_file):
-    """The keys of a .def file up to its line `---`, read as cinterop reads them, as a Java properties file: between
+    """The keys of a .def file, read as cinterop reads them (DefFile.kt of Kotlin/Native). The lines before the first
+    line that is `---` and nothing else, which may be the first line, are a Java properties file; the lines after it
+    are C text. Before it loads them, cinterop doubles every backslash between double quotes (the quotes counted over
+    all these lines) that does not end a line, so that there a backslash stays a backslash. Then, as in Java: between
     a key and its value stand `=`, `:` or blanks; a line that ends in an odd number of backslashes goes on in the next
     one, whose leading blanks are dropped; a line that starts with `#` or `!` is a comment; of two lines of one key,
-    the last counts. Returns ({key: value}, the C text after the line `---`)."""
-    head, _, tail = Path(def_file).read_text(encoding='utf-8', errors='replace').partition('\n---')
+    the last counts; a backslash escapes the character after it. The quotes stay in the values (def_list reads them).
+    Returns ({key: value}, the C text after the line `---`)."""
+    lines = Path(def_file).read_text(encoding='utf-8', errors='replace').split('\n')
+    if lines[-1] == '':
+        lines.pop()                            # the line break that ends the file starts no line
+    cut = lines.index('---') if '---' in lines else len(lines)
+    # cinterop's `\\(?=.)` in the parts between quotes (the odd ones): Java's `.` matches none of these line ends
+    parts = '\n'.join(lines[:cut]).split('"')
+    text = '"'.join(re.sub(r'\\(?=[^\n\x85\u2028\u2029])', r'\\\\', p) if i % 2 else p for i, p in enumerate(parts))
     props, line, more = {}, '', False
-    for natural in [*head.splitlines(), '']:
+    for natural in [*text.split('\n'), '']:
         part = natural.lstrip(' \t\f')
         if not more and (not part or part[0] in '#!'):
             continue
@@ -228,7 +238,28 @@ def def_properties(def_file):
             m = re.match(r'((?:[^\\=: \t\f]|\\.)*)[ \t\f]*[=:]?[ \t\f]*(.*)', line)
             props[_unescape(m.group(1))] = _unescape(m.group(2))
             line = ''
-    return props, tail.partition('\n')[2]
+    return props, ''.join(f'{t}\n' for t in lines[cut + 1:])
+
+
+def def_list(value):
+    """A list in a .def file (`headers`, `compilerOpts`) split as cinterop splits it (parseSpaceSeparatedArgs of
+    Kotlin/Native): at blanks outside double quotes. The quotes are dropped, and a closing quote ends an item, so
+    `-I"a b"/c` gives the two items `-Ia b` and `/c`, and `""` an empty one. A quote that is not closed makes cinterop
+    fail; here it ends at the end of the value."""
+    items, item, quoted = [], '', False
+    for c in value:
+        if c == '"':
+            quoted = not quoted
+            if not quoted:
+                items.append(item)
+                item = ''
+        elif not quoted and c.isspace() and c != '\x85':      # Kotlin's Char.isWhitespace()
+            if item:
+                items.append(item)
+            item = ''
+        else:
+            item += c
+    return [*items, item] if item else items
 
 
 def def_headers(def_file, include_dirs=()):
@@ -236,14 +267,15 @@ def def_headers(def_file, include_dirs=()):
     `---`, and every file these include, in any folder and at any depth. clang searches the .def's folder,
     include_dirs and the folders of the .def's `compilerOpts`, as cinterop does. The lines `headers.linux`,
     `headers.arm32` and `headers.linux_arm32_hfp` count too (cinterop adds them for the target), and the same forms
-    of `compilerOpts`; the file is read as cinterop reads it (def_properties). A header that is not found is left
-    out: cinterop reports it."""
+    of `compilerOpts`; the file and these lists are read as cinterop reads them (def_properties, def_list). A header
+    that is not found is left out: cinterop reports it."""
     def_file = Path(def_file)
     props, tail = def_properties(def_file)
 
     def values(name):
-        return [v for key in (name, *(f'{name}.{s}' for s in ('linux_arm32_hfp', 'arm32', 'linux')))
-                for v in props.get(key, '').split()]
+        # cinterop joins the forms in this order, with a blank between them, before it splits the list
+        keys = (name, *(f'{name}.{s}' for s in ('linux_arm32_hfp', 'arm32', 'linux')))
+        return def_list(' '.join(props[k] for k in keys if k in props))
     src = ''.join(f'#include <{h}>\n' for h in values('headers')) + tail
     r = subprocess.run([str(a) for a in [paths.clang(), *paths.target_flags(), '-isystem', paths.newlib_include(),
                                          *(x for d in [def_file.parent, *include_dirs] for x in ('-I', d)),
