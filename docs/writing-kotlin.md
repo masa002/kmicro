@@ -90,12 +90,13 @@ compared with the same program without it.
         600  __gnu_Unwind_Backtrace
    ```
 
-   `checksum()` was inlined into `run_main`, the start code's call of `main`. frames.py reads each function's
-   prologue up to its first call, so it also sees a prologue placed after an early return. `--limit BYTES` makes it
-   exit 1 when a frame is larger. A C function with a variable-length array or `alloca()` takes an amount it computes
-   when it runs, and so does one that calls `alloca()` inside a loop, which takes the bytes again on every pass:
-   frames.py lists it first, with a `+` after the bytes of its prologue, and `--limit` fails for it unless
-   `--allow FUNCTION` names it.
+   `checksum()` was inlined into `run_main`, the start code's call of `main`. frames.py follows what each function
+   takes from the stack and gives back along its branches, so it also sees a prologue placed after an early return,
+   and an argument area that a call takes and gives back counts once, however many calls take one. `--limit BYTES`
+   makes it exit 1 when a frame is larger. A C function with a variable-length array or `alloca()` takes an amount
+   it computes when it runs, and so does one that calls `alloca()` inside a loop, which takes the bytes again on
+   every pass: frames.py lists it first, with a `+` after the bytes of its prologue, and `--limit` fails for it
+   unless `--allow FUNCTION` names it.
 5. **Use loops, or `tailrec`, instead of deep recursion.** There is no `StackOverflowError`. On `qemu-l475` an MPU
    guard below the stack stops the program with `kmicro fault: stack overflow` (exit 99) before the stack reaches
    `.bss`; a board without such a guard ([porting.md](porting.md#optional-a-fault-report-and-mpu-guards)) lets the

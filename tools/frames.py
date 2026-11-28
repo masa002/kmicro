@@ -8,9 +8,11 @@
     --limit  exit 1 when a frame is larger than BYTES, or of a size the function computes (for a build script)
     --allow  a function whose computed size --limit accepts
 
-A frame is what a function's prologue takes from the stack: the registers it pushes (push/stmdb, vpush) and the
-space it reserves (sub sp), and a constant it takes later (GCC's alloca() of constant size). This is counted after
-linking because LTO inlines functions into their callers and
+A frame is what a function takes from the stack: the registers it pushes (push/stmdb, vpush, `str lr, [sp, #-8]!`)
+and the space its prologue reserves (sub sp), and a constant it takes later (GCC's alloca() of constant size). It is
+the most the function has taken at one time: an argument area that it takes before a call and gives back after it
+(clang's `sub sp, #N` ... `add sp, #N` for a large struct passed by value) counts once, not once for every call.
+This is counted after linking because LTO inlines functions into their callers and
 merges their frames: a Kotlin `fun main()` with a local `IntArray(14000)` shows up as a 56 KB frame of whatever it
 was inlined into, often the start code's run_main. kbuild warns about such arrays by function name before linking
 (--stack-array-limit); a frame is the stack a call needs, on top of its callers' frames.
@@ -53,11 +55,61 @@ def reg_count(regs):
     return n
 
 
+class Depth:
+    """The stack one function has taken, followed through its code in address order: what each instruction takes and
+    gives back, the most taken at one time, and the sum of all it takes, which is the frame when the order of the
+    addresses cannot be trusted for the ways the code goes."""
+
+    def __init__(self, name):
+        self.name, self.now, self.most, self.total = name, 0, 0, 0
+        self.before = 0             # the depth before the instructions that give the frame back ahead of a return
+        self.reached = {}           # address -> the most stack a branch to it was seen to carry
+        self.start = {}             # address -> the stack taken when the instruction there starts
+        self.ended = False          # the code does not go on from the last instruction into the next one
+        self.doubtful = False       # a branch back to code that was counted with less, or more given back than taken
+
+    def arrive(self, at):
+        """Before the instruction at `at`: the code behind a return or an unconditional branch is reached by a branch
+        and has the depth of the branches to it; without one, the depth from before the return gave anything back.
+        Where ways meet, the larger depth counts."""
+        self.now = self.reached.get(at, self.before) if self.ended else max(self.now, self.reached.get(at, 0))
+        self.start[at] = self.now
+
+    def take(self, n):
+        """n bytes taken; a negative n gives them back."""
+        self.total += max(n, 0)
+        self.now += n
+        self.most = max(self.most, self.now)
+        self.doubtful |= self.now < 0
+
+    def leave(self, op, args, rest, given):
+        """After the instruction: what a branch carries, and whether the code goes on into the next instruction.
+        given: the instruction gave stack back."""
+        kind = branch(op, args)
+        if kind:
+            to = branch_target(rest, self.name)
+            if to in self.start:
+                self.doubtful |= self.now > self.start[to]
+            elif to is not None:
+                self.reached[to] = max(self.reached.get(to, 0), self.now)
+            self.ended = kind == 'always'
+        elif op.startswith(('pop', 'ldm', 'tb', 'bx', 'rfe', 'eret')) or args.startswith('pc,'):
+            self.ended = stops(op, args) == 'always'
+        else:
+            self.ended = False
+        if not (self.ended or given or op.startswith(('pop', 'vpop', 'ldm', 'vldm', 'mov')) or '[sp], #' in args):
+            self.before = self.now              # not of an epilogue: add sp, pop, ldm sp!, vpop, mov r8, r2
+
+    def frame(self):
+        """The most taken at one time; the sum when the ways could not be followed."""
+        return self.total if self.doubtful else self.most
+
+
 def frames(disasm, dynamic=None):
-    """objdump -d text -> {function: bytes its prologue takes from the stack}. dynamic: a set that gets the functions
+    """objdump -d text -> {function: the most stack it takes at one time}. dynamic: a set that gets the functions
     that take more by an amount they compute (a variable-length array, alloca, a loop that takes stack on every
     pass)."""
-    out, name, seen, imm, held, last = {}, None, 0, {}, {}, None
+    depth, name, seen, imm, held, last = {}, None, 0, {}, {}, None
     # literal pools: ARMv6-M code loads a frame size that no instruction can hold from one (ldr r7, [pc, #N])
     words = {int(a, 16): int(v, 16)
              for a, v in re.findall(r'^\s*([0-9a-f]+):\s+\.word\s+0x([0-9a-f]+)', disasm, re.M)}
@@ -67,12 +119,14 @@ def frames(disasm, dynamic=None):
         m = re.match(r'^[0-9a-f]+ <(.+)>:$', line)
         if m:
             name, seen, imm, held = m.group(1), 0, {}, {}
-            out[name] = 0
+            depth[name] = d = Depth(name)
             continue
-        m = re.match(r'^\s*[0-9a-f]+:\s+(\S+)\s*(.*)$', line)
-        if not name or not m:
-            continue
-        op, args = m.group(1), m.group(2).split('@')[0].split(';')[0].strip()
+        m = re.match(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$', line)
+        if not name or not m or m.group(2).startswith('.'):
+            continue                                   # data: a literal pool, the table of a switch
+        op, rest = m.group(2), m.group(3)
+        args = rest.split('@')[0].split(';')[0].strip()
+        d.arrive(int(m.group(1), 16))
         # Stack taken by an amount the function computes, anywhere in it: sp is set from a register that holds sp
         # less something (`sub.w r4, sp, r0; mov sp, r4`, on ARMv6-M `mov r2, sp; subs r4, r2, r0; mov sp, r4`), or a
         # register is taken from sp. A constant that no subtract instruction holds is loaded as a negative number and
@@ -97,47 +151,55 @@ def frames(disasm, dynamic=None):
             else:
                 held.pop(a[0], None)
         loaded, last = last, None                      # last: (register, word) of a load from a literal pool
-        if op == 'ldr' and re.match(r'^(\w+), \[pc, ', args) and '@ (' in m.group(2):
-            literal = int(m.group(2).split('@ (')[1].split()[0].rstrip(')'), 16)
+        if op == 'ldr' and re.match(r'^(\w+), \[pc, ', args) and '@ (' in rest:
+            literal = int(rest.split('@ (')[1].split()[0].rstrip(')'), 16)
             if literal in words:
                 last = (args.split(',')[0], words[literal])
         elif loaded and op == 'mov' and args.endswith(', ' + loaded[0]):
             last = (args.split(',')[0], loaded[1])     # GCC -O0: `ldr r3, [pc, #36]; mov ip, r3; add sp, ip`
+        # The stack an argument area or a frame takes is given back with `add sp, #N`, or on ARMv6-M with a positive
+        # number from the literal pool (`ldr r6, [pc, #16]; add sp, r6`). Registers are pushed and popped anywhere,
+        # also after the prologue: __aeabi_ldivmod of ARMv6-M pushes 12 bytes on one way and 16 on the other.
+        sp = re.match(r'^sp,\s*(?:sp,\s*)?(?:#(\d+)|(\w+))$', args)
+        given = sp and sp.group(1) and op in ('add', 'add.w', 'addw')
+        if given:
+            d.take(-int(sp.group(1)))
+        stacked = sp_change(op, args, None) if '{' in args or '[sp' in args else None
+        if isinstance(stacked, int) and (stacked > 0 or plain(op) == re.sub(r'\.(?:[nw]|32|64)$', '', op)):
+            d.take(stacked)                            # push, pop, `str lr, [sp, #-4]!`; not a pop under a condition
+            given = given or stacked < 0
         if seen >= PROLOGUE:
             # After the prologue only a constant is counted: GCC takes an alloca() of constant size where the call
             # stands (`sub.w sp, sp, #8192`; on ARMv6-M `ldr r3, [pc, #12]; add sp, r3` with -8192 in the pool), and
             # a frame can be set up after more than PROLOGUE instructions.
-            late = re.match(r'^sp,\s*(?:sp,\s*)?(?:#(\d+)|(\w+))$', args)
-            if late and late.group(1) and op in ('sub', 'sub.w', 'subw'):
-                out[name] += int(late.group(1))
-            elif late and op == 'add' and loaded and loaded[0] == late.group(2) and loaded[1] >= 1 << 31:
-                out[name] += (1 << 32) - loaded[1]
+            if sp and sp.group(1) and op in ('sub', 'sub.w', 'subw'):
+                d.take(int(sp.group(1)))
+            elif sp and op == 'add' and loaded and loaded[0] == sp.group(2):
+                given = loaded[1] < 1 << 31
+                d.take((1 << 32) - loaded[1] if not given else -loaded[1])
+            d.leave(op, args, rest, given)
             continue
         seen += 1
-        if op in ('push', 'push.w') or (op in ('stmdb', 'stmdb.w', 'stmfd') and args.startswith('sp!')):
-            out[name] += 4 * reg_count(args[args.index('{'):])
-        elif op in ('vpush', 'vpush.64', 'vpush.32', 'vstmdb'):
-            regs = args[args.index('{'):]
-            out[name] += (8 if 'd' in regs else 4) * reg_count(regs)
-        elif op in ('movw', 'mov.w', 'mov', 'movs') and re.match(r'^(\w+), #(\d+)$', args):
+        if op in ('movw', 'mov.w', 'mov', 'movs') and re.match(r'^(\w+), #(\d+)$', args):
             r, v = re.match(r'^(\w+), #(\d+)$', args).groups()
             imm[r] = int(v)
         elif last:
             imm[last[0]] = last[1]
         elif op == 'add' and re.match(r'^sp,\s*(?:sp,\s*)?(\w+)$', args):
             v = imm.get(re.match(r'^sp,\s*(?:sp,\s*)?(\w+)$', args).group(1), 0)
-            if v >= 1 << 31:                   # add sp, rN with a negative size from a literal pool
-                out[name] += (1 << 32) - v
+            given = v < 1 << 31                # add sp, rN with a negative size from a literal pool takes it
+            d.take((1 << 32) - v if not given else -v)
         elif op in ('sub', 'sub.w', 'subw') and args.startswith('sp,'):
             m2 = re.match(r'^sp,\s*(?:sp,\s*)?(#(\d+)|(\w+))$', args)
             if m2:
-                out[name] += int(m2.group(2)) if m2.group(2) else imm.get(m2.group(3), 0)
+                d.take(int(m2.group(2)) if m2.group(2) else imm.get(m2.group(3), 0))
                 if dynamic is not None and m2.group(3) and m2.group(3) not in imm:
                     dynamic.add(name)              # a register with no constant in it
         elif op in ('bl', 'blx'):
             seen = PROLOGUE                    # the prologue ends at the first call; an early return may come
                                                # before it (bxeq lr, cbz), the frame only on the longer path
-    return out
+        d.leave(op, args, rest, given)
+    return {name: d.frame() for name, d in depth.items()}
 
 
 def functions(disasm):
