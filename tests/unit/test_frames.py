@@ -306,6 +306,281 @@ ARM = """
   1000f0:	pop	{fp, pc}
 """
 
+# GCC takes an alloca() of constant size where the call stands, so inside a loop every pass takes it again, and the
+# frame pointer gives the bytes back where the function ends (GCC 15.2.1, -O2 unless named): a `for` loop, the same
+# at -Os (the way out lies between the loop's test and its body, which ends with a branch back), on ARMv6-M with the
+# size from the literal pool (5000 bytes), in ARM code (cortex-a7, -marm), a call of the function itself that GCC
+# makes a branch back, and a loop without a call on the Cortex-M55, which GCC closes with the low-overhead branch of
+# ARMv8.1-M (`le lr, <start>`). Last the same loop written in assembly, entered with `wls lr, r0, <end>`.
+LOOPS = """
+08000300 <for_loop>:
+ 8000300:	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
+ 8000304:	subs.w	r8, r0, #0
+ 8000308:	add	r7, sp, #0
+ 800030a:	ble.n	800032e <for_loop+0x2e>
+ 800030c:	movs	r4, #0
+ 800030e:	mov	r6, r4
+ 8000310:	sub	sp, #8
+ 8000312:	movs	r1, #8
+ 8000314:	mov	r0, sp
+ 8000316:	bl	8000200 <use>
+ 800031a:	adds	r4, #1
+ 800031c:	ldrb.w	r3, [sp]
+ 8000320:	cmp	r8, r4
+ 8000322:	add	r6, r3
+ 8000324:	bne.n	8000310 <for_loop+0x10>
+ 8000326:	mov	r0, r6
+ 8000328:	mov	sp, r7
+ 800032a:	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+ 800032e:	movs	r6, #0
+ 8000330:	mov	r0, r6
+ 8000332:	mov	sp, r7
+ 8000334:	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+
+08000340 <for_loop_Os>:
+ 8000340:	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
+ 8000344:	movs	r4, #0
+ 8000346:	add	r7, sp, #0
+ 8000348:	mov	r8, r0
+ 800034a:	mov	r5, r4
+ 800034c:	cmp	r4, r8
+ 800034e:	blt.n	8000358 <for_loop_Os+0x18>
+ 8000350:	mov	r0, r5
+ 8000352:	mov	sp, r7
+ 8000354:	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+ 8000358:	sub	sp, #8
+ 800035a:	movs	r1, #8
+ 800035c:	mov	r0, sp
+ 800035e:	bl	8000200 <use>
+ 8000362:	ldrb.w	r3, [sp]
+ 8000366:	adds	r4, #1
+ 8000368:	add	r5, r3
+ 800036a:	b.n	800034c <for_loop_Os+0xc>
+
+08000380 <armv6m_big_step>:
+ 8000380:	push	{r4, r5, r6, r7, lr}
+ 8000382:	mov	lr, r8
+ 8000384:	push	{lr}
+ 8000386:	mov	r8, r0
+ 8000388:	add	r7, sp, #0
+ 800038a:	cmp	r0, #0
+ 800038c:	ble.n	80003b4 <armv6m_big_step+0x34>
+ 800038e:	movs	r4, #0
+ 8000390:	movs	r6, #0
+ 8000392:	ldr	r3, [pc, #36]	@ (80003b8 <armv6m_big_step+0x38>)
+ 8000394:	movs	r1, r4
+ 8000396:	add	sp, r3
+ 8000398:	mov	r5, sp
+ 800039a:	mov	r0, sp
+ 800039c:	bl	8000200 <use>
+ 80003a0:	ldrb	r3, [r5, #0]
+ 80003a2:	adds	r4, #1
+ 80003a4:	adds	r6, r6, r3
+ 80003a6:	cmp	r8, r4
+ 80003a8:	bne.n	8000392 <armv6m_big_step+0x12>
+ 80003aa:	mov	sp, r7
+ 80003ac:	movs	r0, r6
+ 80003ae:	pop	{r7}
+ 80003b0:	mov	r8, r7
+ 80003b2:	pop	{r4, r5, r6, r7, pc}
+ 80003b4:	movs	r6, #0
+ 80003b6:	b.n	80003aa <armv6m_big_step+0x2a>
+ 80003b8:	.word	0xffffec78
+
+080003c0 <tail_recursion>:
+ 80003c0:	push	{r3, r4, r5, r6, r7, lr}
+ 80003c2:	subs	r4, r0, #0
+ 80003c4:	add	r7, sp, #0
+ 80003c6:	mov	r6, r1
+ 80003c8:	ble.n	80003de <tail_recursion+0x1e>
+ 80003ca:	sub	sp, #8
+ 80003cc:	mov	r1, r4
+ 80003ce:	mov	r0, sp
+ 80003d0:	bl	8000200 <use>
+ 80003d4:	ldrb.w	r3, [sp]
+ 80003d8:	subs	r4, #1
+ 80003da:	add	r6, r3
+ 80003dc:	bne.n	80003ca <tail_recursion+0xa>
+ 80003de:	mov	r0, r6
+ 80003e0:	mov	sp, r7
+ 80003e2:	pop	{r3, r4, r5, r6, r7, pc}
+
+00100100 <arm_for_loop>:
+  100100:	push	{r4, r5, r6, r7, fp, lr}
+  100104:	subs	r7, r0, #0
+  100108:	add	fp, sp, #20
+  10010c:	ble	100148 <arm_for_loop+0x48>
+  100110:	mov	r4, #0
+  100114:	mov	r6, r4
+  100118:	sub	sp, sp, #8
+  10011c:	mov	r1, #8
+  100120:	mov	r0, sp
+  100124:	add	r4, r4, #1
+  100128:	bl	100200 <use>
+  10012c:	ldrb	r3, [sp]
+  100130:	cmp	r7, r4
+  100134:	add	r6, r6, r3
+  100138:	bne	100118 <arm_for_loop+0x18>
+  10013c:	mov	r0, r6
+  100140:	sub	sp, fp, #20
+  100144:	pop	{r4, r5, r6, r7, fp, pc}
+  100148:	mov	r6, #0
+  10014c:	mov	r0, r6
+  100150:	sub	sp, fp, #20
+  100154:	pop	{r4, r5, r6, r7, fp, pc}
+
+08000580 <counted_loop_m55>:
+ 8000580:	cmp	r0, #0
+ 8000582:	ble.n	80005a6 <counted_loop_m55+0x26>
+ 8000584:	movs	r2, #0
+ 8000586:	push	{r7, lr}
+ 8000588:	dls	lr, r0
+ 800058c:	mov	r0, r2
+ 800058e:	add	r7, sp, #0
+ 8000590:	sub	sp, #8
+ 8000592:	strb.w	r2, [sp]
+ 8000596:	ldrb.w	r3, [sp]
+ 800059a:	adds	r2, #1
+ 800059c:	add	r0, r3
+ 800059e:	le	lr, 8000590 <counted_loop_m55+0x10>
+ 80005a2:	mov	sp, r7
+ 80005a4:	pop	{r7, pc}
+ 80005a6:	movs	r0, #0
+ 80005a8:	bx	lr
+ 80005aa:	nop
+
+080005c0 <wls_loop>:
+ 80005c0:	push	{r7, lr}
+ 80005c2:	mov	r7, sp
+ 80005c4:	movs	r2, #0
+ 80005c6:	movs	r3, #0
+ 80005c8:	wls	lr, r0, 80005de <wls_loop+0x1e>
+ 80005cc:	sub	sp, #8
+ 80005ce:	strb.w	r2, [sp]
+ 80005d2:	ldrb.w	r1, [sp]
+ 80005d6:	adds	r2, #1
+ 80005d8:	add	r3, r1
+ 80005da:	le	lr, 80005cc <wls_loop+0xc>
+ 80005de:	mov	r0, r3
+ 80005e0:	mov	sp, r7
+ 80005e2:	pop	{r7, pc}
+"""
+
+# Loops that take nothing on every pass: GCC's alloca before the loop; clang's argument area of a call with six
+# arguments, taken and given back on every pass (a function with a variable-length array has no room for it in its
+# frame); GCC's variable-length array that every pass gives back from a copy of sp (`mov sp, r6`).
+CALM = """
+08000400 <once_then_loop>:
+ 8000400:	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
+ 8000404:	subs.w	r8, r0, #0
+ 8000408:	add	r7, sp, #0
+ 800040a:	sub	sp, #64	@ 0x40
+ 800040c:	ble.n	8000432 <once_then_loop+0x32>
+ 800040e:	movs	r4, #0
+ 8000410:	mov	r5, sp
+ 8000412:	mov	r6, r4
+ 8000414:	mov	r1, r4
+ 8000416:	mov	r0, r5
+ 8000418:	bl	8000200 <use>
+ 800041c:	and.w	r3, r4, #63	@ 0x3f
+ 8000420:	adds	r4, #1
+ 8000422:	ldrb	r3, [r5, r3]
+ 8000424:	cmp	r8, r4
+ 8000426:	add	r6, r3
+ 8000428:	bne.n	8000414 <once_then_loop+0x14>
+ 800042a:	mov	r0, r6
+ 800042c:	mov	sp, r7
+ 800042e:	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+ 8000432:	movs	r6, #0
+ 8000434:	mov	r0, r6
+ 8000436:	mov	sp, r7
+ 8000438:	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+
+08000440 <vla_args_in_loop>:
+ 8000440:	stmdb	sp!, {r4, r5, r6, r7, r8, r9, sl, fp, lr}
+ 8000444:	add	r7, sp, #12
+ 8000446:	sub	sp, #4
+ 8000448:	mov	r9, r0
+ 800044a:	adds	r0, r1, #7
+ 800044c:	bic.w	r0, r0, #7
+ 8000450:	sub.w	fp, sp, r0
+ 8000454:	mov	sp, fp
+ 8000456:	cmp.w	r9, #1
+ 800045a:	blt.n	8000492 <vla_args_in_loop+0x52>
+ 800045c:	mov	r8, r1
+ 800045e:	movs	r5, #0
+ 8000460:	mov.w	sl, #5
+ 8000464:	movs	r4, #0
+ 8000466:	nop
+ 8000468:	mov	r0, fp
+ 800046a:	mov	r1, r5
+ 800046c:	bl	8000200 <use>
+ 8000470:	ldrb.w	r6, [fp]
+ 8000474:	sub	sp, #8
+ 8000476:	mov	r0, r5
+ 8000478:	mov	r1, r9
+ 800047a:	mov	r2, r8
+ 800047c:	mov	r3, r4
+ 800047e:	strd	sl, r6, [sp]
+ 8000482:	bl	8000200 <pick>
+ 8000486:	add	sp, #8
+ 8000488:	adds	r5, #1
+ 800048a:	cmp	r9, r5
+ 800048c:	add	r4, r0
+ 800048e:	bne.n	8000468 <vla_args_in_loop+0x28>
+ 8000490:	b.n	8000494 <vla_args_in_loop+0x54>
+ 8000492:	movs	r4, #0
+ 8000494:	mov	r0, r4
+ 8000496:	sub.w	r4, r7, #12
+ 800049a:	mov	sp, r4
+ 800049c:	ldmia.w	sp!, {r4, r5, r6, r7, r8, r9, sl, fp, pc}
+
+080004c0 <scoped_vla>:
+ 80004c0:	stmdb	sp!, {r3, r4, r5, r6, r7, r8, r9, lr}
+ 80004c4:	subs.w	r9, r0, #0
+ 80004c8:	add	r7, sp, #0
+ 80004ca:	ble.n	80004fc <scoped_vla+0x3c>
+ 80004cc:	movs	r4, #0
+ 80004ce:	add.w	r8, r1, #7
+ 80004d2:	mov	r5, r4
+ 80004d4:	bic.w	r8, r8, #7
+ 80004d8:	mov	r6, sp
+ 80004da:	sub.w	sp, sp, r8
+ 80004de:	mov	r1, r4
+ 80004e0:	mov	r0, sp
+ 80004e2:	bl	8000200 <use>
+ 80004e6:	adds	r4, #1
+ 80004e8:	ldrb.w	r3, [sp]
+ 80004ec:	cmp	r9, r4
+ 80004ee:	add	r5, r3
+ 80004f0:	mov	sp, r6
+ 80004f2:	bne.n	80004d8 <scoped_vla+0x18>
+ 80004f4:	mov	r0, r5
+ 80004f6:	mov	sp, r7
+ 80004f8:	ldmia.w	sp!, {r3, r4, r5, r6, r7, r8, r9, pc}
+ 80004fc:	movs	r5, #0
+ 80004fe:	mov	r0, r5
+ 8000500:	mov	sp, r7
+ 8000502:	ldmia.w	sp!, {r3, r4, r5, r6, r7, r8, r9, pc}
+ 8000506:	nop
+"""
+
+# sp moved under a condition (assembled ARM code; newlib's scanf for ARMv5TE does it with `subeq sp, sp, #8`): the
+# ways are not followed, and a function that sets sp from a register somewhere is reported. One that never sets
+# it, as the Kotlin functions whose early return gives the frame back in an IT block (`addle sp, #60`), is not
+# looked at.
+CONDITIONAL = """
+00100300 <conditional_alloca>:
+  100300:	push	{fp, lr}
+  100304:	mov	fp, sp
+  100308:	cmp	r0, #0
+  10030c:	subeq	sp, sp, #8
+  100310:	mov	r0, sp
+  100314:	bl	100200 <use>
+  100318:	mov	sp, fp
+  10031c:	pop	{fp, pc}
+"""
+
 # `ld.lld --strip-all`, `arm-none-eabi-strip`: one label per section
 STRIPPED = """
 Disassembly of section .text:
@@ -352,6 +627,25 @@ class Frames(unittest.TestCase):
         self.assertEqual(f, {'arm_small': 8 + 16, 'arm_big': 16 + 6848 + 49152, 'arm_vla': 24,
                              'arm_alloca': 16 + 8192, 'arm_fp': 8 + 8 + 16})
         self.assertEqual(dynamic, {'arm_vla'})
+
+    def test_a_loop_that_takes_stack_on_every_pass(self):
+        dynamic = set()
+        f = frames.frames(LOOPS, dynamic)
+        self.assertEqual(dynamic, {'for_loop', 'for_loop_Os', 'armv6m_big_step', 'arm_for_loop', 'tail_recursion',
+                                   'counted_loop_m55', 'wls_loop'})
+        self.assertEqual((f['for_loop'], f['armv6m_big_step']), (24 + 8, 24 + 5000))     # one pass, and the `+`
+
+    def test_a_loop_that_gives_back_what_it_takes(self):
+        self.assertEqual(frames.loops(CALM, {}), set())
+        dynamic = set()
+        f = frames.frames(CALM, dynamic)
+        self.assertEqual(dynamic, {'vla_args_in_loop', 'scoped_vla'})       # for their variable-length arrays
+        self.assertEqual(f['once_then_loop'], 24 + 64)
+
+    def test_sp_moved_under_a_condition_is_reported(self):
+        self.assertEqual(frames.loops(CONDITIONAL, {}), {'conditional_alloca'})
+        without_fp = CONDITIONAL.replace('mov\tsp, fp', 'add\tsp, sp, #8')        # sp is never set from fp
+        self.assertEqual(frames.loops(without_fp, {}), set())
 
     def image(self, disasm):
         """frames.of_image() for an image with this disassembly."""

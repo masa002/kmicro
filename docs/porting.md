@@ -466,6 +466,8 @@ purpose. For a board, replace `start.c` and `l475.ld` with its own and write the
   has no MPU.
 - **Limits.** The stack-overflow report has no PC. A frame larger than the guard can step over it:
   `python tools/frames.py app.elf` lists the largest frames, and `--limit 4096` makes it fail for a larger one and
-  for a function that computes the size of its frame (a variable-length array, `alloca()`).
+  for a function that computes the size of its frame (a variable-length array, `alloca()`, an `alloca()` inside a
+  loop). A loop that goes through the table of a `switch` (`tbb`, `tbh`, `ldr pc`) is not followed: an `alloca()`
+  in one of its cases is counted for one pass.
 
 The STM32L431 example prints a shorter fault report (exception number, PC, LR, CFSR) and has no MPU guards.
