@@ -1,0 +1,5 @@
+# A .def file is read as Java properties: `package: hw.timer` names the package as `package = hw.timer` does.
+package: hw.timer
+---
+#include <stdint.h>
+struct timer_config { int32_t period; int32_t prescaler; };

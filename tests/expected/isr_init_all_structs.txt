@@ -1,0 +1,1 @@
+struct types of two .def files first used in a handler: 10 of 10 checks; allocations after kt_init_all: 0

@@ -1,0 +1,4 @@
+# No package line: cinterop makes the package of the file's name, read backwards (driver.uart).
+---
+#include <stdint.h>
+struct uart_config { int32_t baud; int32_t bits; };
