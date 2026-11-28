@@ -7,8 +7,13 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.toKString
+import platform.posix.EDOM
+import platform.posix.errno
 import platform.posix.printf
+import platform.posix.set_posix_errno
 import platform.posix.snprintf
+import platform.posix.strerror
+import platform.posix.strtol
 
 // printf through platform.posix: newlib's stdio, the same stream as C's printf (main.c).
 @CName("k_printf")
@@ -32,4 +37,14 @@ fun kFormats() = memScoped {
     println("a Long with %lld: [${buf.toKString()}]")
     snprintf(buf, 80u, "%s ms", 5000000000L.toString())
     println("a Long with %s: [${buf.toKString()}]")
+}
+
+// errno is the C library's (newlib's): Kotlin reads what main.c and strtol set, and main.c reads what Kotlin sets.
+@CName("k_errno")
+fun kErrno() {
+    println("errno that C set: $errno (${strerror(errno)?.toKString()})")
+    set_posix_errno(0)
+    val n = strtol("99999999999999999999", null, 10)
+    println("strtol of a number too large: $n, errno $errno (${strerror(errno)?.toKString()})")
+    set_posix_errno(EDOM)
 }
