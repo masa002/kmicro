@@ -174,7 +174,9 @@ calls `c.uart_send(...)`. `kbuild.py --def` runs cinterop and uses its klib (`-l
 compiler routes each call through a small bridge function. [toolchain/bridges.py](../toolchain/bridges.py) copies
 those bridges out of the saved IR (`out.Codegen.ll` and the `LinkBitcodeDependencies` module), together with the
 C-callable stubs of `staticCFunction` callbacks, the types they use and the metadata they need, so they are compiled
-for Cortex-M as well. For a callback, C calls the stub, which calls the Kotlin side of the bridge in `k.o`.
+for Cortex-M as well. For a callback, C calls the stub, which calls the Kotlin side of the bridge in `k.o`. The
+bridges of `platform.posix`, which is made for glibc, call newlib's functions; `time`, whose `time_t` newlib has
+with 64 bits, calls `kmicro_posix_time` of the runtime instead.
 
 ```
 python tools/kbuild.py build/app app.kt --def board.def -I include --c-api app.h --package app

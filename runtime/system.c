@@ -6,6 +6,8 @@
  * through weak hooks; without them readln sees the end of input and Uuid.random stops with the hook's name. */
 #include <errno.h>
 #include <string.h>
+#include <sys/time.h>
+#include <time.h>
 #include "kmicro.h"
 
 void kmicro_exit(int code);
@@ -150,6 +152,33 @@ __attribute__((weak)) int _write(int fd, const char *buf, int len)
 __attribute__((weak)) int *__errno_location(void)
 {
     return __errno();
+}
+
+/* The system call of newlib's time() and gettimeofday(), which fails in libnosys: the board's wall clock. Without
+ * the hook it fails as libnosys does, with ENOSYS, and time() is -1. Weak: a board's own takes its place. */
+int64_t kmicro_wall_time_ns(void) __attribute__((weak));   /* weak here too: see kmicro_time_ns above */
+
+__attribute__((weak)) int _gettimeofday(struct timeval *tv, void *tz)
+{
+    (void)tz;
+    if (kmicro_wall_time_ns == km_no_wall_clock) {
+        errno = ENOSYS;
+        return -1;
+    }
+    int64_t ns = kmicro_wall_time_ns();
+    tv->tv_sec = (time_t)(ns / 1000000000);
+    tv->tv_usec = (suseconds_t)(ns % 1000000000 / 1000);
+    return 0;
+}
+
+/* time() of platform.posix. The klib is made for glibc, whose time_t has 32 bits; newlib's has 64, and its time()
+ * would write 8 bytes where the klib has 4. toolchain/bridges.py points the klib's call at this function. */
+int32_t kmicro_posix_time(int32_t *t)
+{
+    time_t now = time(NULL);
+    if (t != NULL)
+        *t = (int32_t)now;
+    return (int32_t)now;
 }
 
 /* ---- Uuid.random(): random bytes from the board ---- */

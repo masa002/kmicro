@@ -134,6 +134,7 @@ typedef struct {
 extern km_gc_info_t km_gc_info;
 extern int64_t (*km_gc_clock)(void);
 int64_t km_no_clock(void);                           /* time.c: what kmicro_time_ns is on a board without a clock */
+int64_t km_no_wall_clock(void);                      /* time.c: kmicro_wall_time_ns on a board without a wall clock */
 extern ObjHeader *kmicro_tls_slots[];
 extern int kmicro_tls_slot_count;
 ObjHeader *kmicro_alloc_object(const TypeInfo *type, ObjHeader **result);
