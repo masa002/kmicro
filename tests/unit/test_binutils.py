@@ -30,8 +30,9 @@ class Machine(unittest.TestCase):
     def test_objdump_is_told_the_architecture_where_the_image_says_another(self):
         for cpu in paths.CORES:
             with core(cpu):
+                # the image of arm7tdmi says ARMv4T, its own architecture: objdump needs nothing more there
                 want = (['-m', 'armv8.1-m.main'] if cpu.startswith(('cortex-m55', 'cortex-m85')) else
-                        ['-m', {'arm1176jzf-s': 'armv6kz', 'arm926ej-s': 'armv5tej'}[cpu]] if cpu.startswith('arm')
+                        ['-m', 'armv6kz'] if cpu == 'arm1176jzf-s' else ['-m', 'armv5tej'] if cpu == 'arm926ej-s'
                         else [])
                 self.assertEqual(binutils.machine('objdump', ('-d',)), want, cpu)
 

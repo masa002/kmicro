@@ -7,7 +7,9 @@
  *
  * All of it is ARM code, and its layout is that of targets/qemu-raspi0, the start code of an ARMv6 core. What
  * ARMv5 lacks, this file does without: a register for the address of the vectors (VBAR), cps, clrex, the
- * exclusive loads and stores. The assembly keeps to the instructions of ARMv4T (no blx, no clz either). */
+ * exclusive loads and stores. The assembly keeps to the instructions of ARMv4T (no blx, no clz either): built for
+ * ARMv4T (arm7tdmi), the same file runs on the TI925T that QEMU puts into this machine in place of its core (qbuild
+ * --target versatilepb-ti925t), whose MMU takes the same tables. */
 #include <stdint.h>
 #include <string.h>
 #include "kmicro.h"

@@ -112,10 +112,11 @@ reasons:
 
 kmicro builds for the Cortex-M cores from the Cortex-M0 to the Cortex-M85, and for cores of the A and the R profile
 in their 32-bit state: the Cortex-A7 and the Cortex-R52, and others whose code those two run. It also builds for
-two ARM cores from before the Cortex names, the ARM1176JZF-S and the ARM926EJ-S. `--cpu CORE` on kbuild, qbuild,
-run_all and difftest, or the environment variable `KMICRO_CPU`, chooses the core; the default is `cortex-m4f`.
-`CORES` in [toolchain/paths.py](../toolchain/paths.py) holds the clang target, the flags and the newlib and libgcc
-multilib of each. A core without an FPU uses the soft-float calling convention.
+two ARM cores from before the Cortex names, the ARM1176JZF-S and the ARM926EJ-S, and the ARMv4T code of a third,
+the ARM7TDMI. `--cpu CORE` on kbuild, qbuild, run_all and difftest, or the environment variable `KMICRO_CPU`,
+chooses the core; the default is `cortex-m4f`. `CORES` in [toolchain/paths.py](../toolchain/paths.py) holds the
+clang target, the flags and the newlib and libgcc multilib of each. A core without an FPU uses the soft-float
+calling convention.
 
 | `--cpu` | Architecture | FPU | Tested on QEMU's | Checked | selftest: flash | RAM |
 |---|---|---|---|---|---|---|
@@ -147,6 +148,7 @@ multilib of each. A core without an FPU uses the soft-float calling convention.
 | `cortex-r52` | ARMv8-R, built as Thumb-2 code | FP-ARMv8 and NEON | `mps3-an536`, a Cortex-R52 | run_all, also under GC stress; difftest for 16 of its programs | 117.1 KB | 18.2 KB |
 | `arm1176jzf-s` | ARMv6KZ, built as ARM code | VFPv2 | `raspi0` (a Raspberry Pi Zero), an ARM1176JZF-S | run_all; difftest for 16 of its programs | 147.9 KB | 18.2 KB |
 | `arm926ej-s` | ARMv5TEJ, built as ARM code | none | `versatilepb` (an ARM Versatile/PB), an ARM926EJ-S | run_all; difftest for 16 of its programs | 152.3 KB | 18.2 KB |
+| `arm7tdmi` | ARMv4T, built as ARM code | none | `versatilepb` with a TI925T (`-cpu ti925t`), an ARMv4T core | run_all; difftest for 16 of its programs | 154.2 KB | 18.2 KB |
 
 - **run_all** means that `python tests/run_all.py --cpu CORE` passes: every test program and example, with the
   checks the tools make on the images. The three tests of the large-memory machine, `mps2-an386`, are skipped for a
@@ -260,6 +262,16 @@ multilib of each. A core without an FPU uses the soft-float calling convention.
   the caches, which the start code leaves off; run_all was not run under GC stress, and difftest not in full. The
   other ARM9 cores have an MPU (ARM946E-S) or nothing (ARM966E-S) in place of the MMU; there is no start code for
   them, and nothing was built or run for them.
+- **ARMv4T code is tested on QEMU's TI925T,** because QEMU 9.2.4 has no ARM7 core. The TI925T, the ARM9 of TI's
+  OMAP1 chips, is its only core of ARMv4T; `--target versatilepb-ti925t` puts it into `versatilepb` in place of
+  the ARM926EJ-S, with the start code of that board built for ARMv4T, whose assembly keeps to the instructions
+  of ARMv4T, and whose guards run on the MMU of the TI925T. The model of that core has no instruction of ARMv5
+  (`blx`, `clz`), so what was tested is the compiler's code for ARMv4T, which calls through a pointer with
+  `mov lr, pc` and `bx`, and into Thumb code (newlib's `strlen`) through a veneer of the linker, the libraries
+  (those of the ARM926EJ-S) and the runtime. run_all passes, and the 16 differential tests of the ARM1176JZF-S
+  gave the output of the stock runtime here too. Nothing that belongs to an ARM7TDMI was tested: it has no
+  CP15, so no MMU, no guards and no wait for an interrupt (`hw_wfi` and the barriers do nothing for ARMv4T), and
+  its vectors are at address 0. A board with one needs start code that this repository does not have.
 - **On a board,** only the Cortex-M4F has run: an STM32L431, in
   [the recorded run](../examples/selftest/stm32l431-report.txt), which predates release 0.1.0.
   [porting.md](porting.md#another-core) says what a board with another core changes.
@@ -278,10 +290,11 @@ Not supported:
   identification, and the libraries GCC has for them are not linked.
 - **The other Cortex-R cores and 32-bit Cortex-A cores:** there is no entry in `CORES` for them, and nothing ran.
 - **The other ARM cores from before the Cortex names:** the rest of ARM11 (ARM1136, ARM1156, ARM11 MPCore), the
-  ARM9 cores other than the ARM926EJ-S, and ARM7 (ARMv4T). There is no entry in `CORES` for them, and nothing
-  ran.
-- **Start code for a Cortex-R5 or for a Cortex-A core other than the Cortex-A7:** the entries of those cores build
-  code, and only the machines of the Cortex-A7 and the Cortex-R52 have start code.
+  ARM9 cores other than the ARM926EJ-S, and the ARM7 cores other than the ARM7TDMI. There is no entry in `CORES`
+  for them, and nothing ran.
+- **Start code for a Cortex-R5, for a Cortex-A core other than the Cortex-A7, or for an ARM7TDMI:** the entries of
+  those cores build code, and only the machines of the Cortex-A7, the Cortex-R52 and the ARM926EJ-S have start
+  code, which also runs the code of the ARM7TDMI on a TI925T.
 - **64-bit ARM:** out of reach of this approach, which reads the IR of the compiler's 32-bit ARM target.
 - **Threads:** the runtime is single-threaded, and interrupt handlers follow
   [the rules](writing-kotlin.md#interrupt-handlers).

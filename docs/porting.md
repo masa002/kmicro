@@ -454,6 +454,13 @@ board either; it was checked on QEMU's `versatilepb`, a model of ARM's Versatile
 - **The interrupt controller is a PL190.** Its status register has a bit for each input that is asking and
   enabled; the entry serves the lowest, `IRQ0_Handler` to `IRQ31_Handler`. Its vectored interrupts are not used.
 
+`--cpu arm7tdmi` builds ARMv4T code for the ARM7TDMI: `--target=armv4t-none-eabi -mcpu=arm7tdmi -mfpu=none
+-mfloat-abi=soft`, with the libraries of the ARM926EJ-S. It was tested on QEMU's TI925T, an ARMv4T core with an MMU,
+with the start code above built for ARMv4T, and so nothing of a board with an ARM7TDMI was: that core has no CP15,
+no MMU and no wait for an interrupt (the barrier functions and `hw_wfi` do nothing for ARMv4T), and its vectors are
+at address 0. A board with one needs start code of its own, without the MMU of the one here, and without guards
+unless its chip has a memory protection unit.
+
 ## A check on QEMU
 
 The steps above, written out as a shell script (bash) for the exceptions test `tests/exceptions/exceptions.kt`, with

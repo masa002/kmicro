@@ -64,6 +64,7 @@ body:
         - cortex-r5f
         - arm1176jzf-s
         - arm926ej-s
+        - arm7tdmi
     validations:
       required: true
   - type: dropdown
