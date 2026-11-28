@@ -21,8 +21,11 @@ on:
 permissions:
   contents: read
 
+# A run waits while another run of its group is in progress, and the next run of the group cancels it while it waits.
+# The runs of a pull request cancel each other, the one in progress too. The event is part of the group: on main a
+# push waits only for the run of the push before it, and cancels neither the weekly run nor one started by hand.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
