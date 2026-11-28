@@ -39,8 +39,9 @@ KM_NOTHROW int64_t Kotlin_system_getSteadyTimeMillis(void) { return kmicro_time_
 KM_NOTHROW int64_t Kotlin_system_getSystemTimeNanos(void) { return kmicro_wall_time_ns(); }
 
 /* usleep and sleep of platform.posix (and of C), which newlib does not have: they wait on the monotonic clock, so a
- * board without kmicro_time_ns stops with the panic that names it. Interrupts run while they wait. Weak: a board can
- * wait in a low-power mode instead. */
+ * board without kmicro_time_ns stops with the panic that names it. Interrupts run while they wait. They return when
+ * the clock has gone on by the time asked: one that counts timer interrupts stands still in an interrupt handler and
+ * with interrupts masked, and there they never return. Weak: a board can wait in a low-power mode instead. */
 static void wait_ns(int64_t ns)
 {
     int64_t end = kmicro_time_ns() + ns;

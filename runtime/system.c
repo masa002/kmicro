@@ -176,30 +176,53 @@ __attribute__((weak)) int *__errno_location(void)
 }
 
 /* The system call of newlib's time() and gettimeofday(), which fails in libnosys: the board's wall clock. Without
- * the hook it fails as libnosys does, with ENOSYS, and time() is -1. Weak: a board's own takes its place. */
+ * the hook it fails as libnosys does, with ENOSYS, and time() is -1. As libgloss's, it takes a null timeval and
+ * gives the timezone UTC, without daylight saving time. Weak: a board's own takes its place. */
 int64_t kmicro_wall_time_ns(void) __attribute__((weak));   /* weak here too: see kmicro_time_ns above */
 
 __attribute__((weak)) int _gettimeofday(struct timeval *tv, void *tz)
 {
-    (void)tz;
     if (kmicro_wall_time_ns == km_no_wall_clock) {
         errno = ENOSYS;
         return -1;
     }
-    int64_t ns = kmicro_wall_time_ns();
-    tv->tv_sec = (time_t)(ns / 1000000000);
-    tv->tv_usec = (suseconds_t)(ns % 1000000000 / 1000);
+    if (tv != NULL) {
+        int64_t ns = kmicro_wall_time_ns();
+        tv->tv_sec = (time_t)(ns / 1000000000);
+        tv->tv_usec = (suseconds_t)(ns % 1000000000 / 1000);
+    }
+    if (tz != NULL) {
+        struct timezone *z = tz;
+        z->tz_minuteswest = 0;
+        z->tz_dsttime = 0;
+    }
     return 0;
 }
 
-/* time() of platform.posix. The klib is made for glibc, whose time_t has 32 bits; newlib's has 64, and its time()
- * would write 8 bytes where the klib has 4. toolchain/bridges.py points the klib's call at this function. */
+/* time() and gettimeofday() of platform.posix. The klib is made for glibc, whose time_t has 32 bits; newlib's has 64,
+ * and its functions would write 8 bytes where the klib has 4: the time_t of time(), the tv_sec of a timeval.
+ * toolchain/bridges.py points the klib's calls at these functions, which give the klib the low 32 bits. */
 int32_t kmicro_posix_time(int32_t *t)
 {
     time_t now = time(NULL);
     if (t != NULL)
         *t = (int32_t)now;
     return (int32_t)now;
+}
+
+typedef struct {
+    int32_t tv_sec, tv_usec;
+} km_posix_timeval_t;                                /* glibc's struct timeval on 32-bit ARM, which the klib has */
+
+int32_t kmicro_posix_gettimeofday(km_posix_timeval_t *tv, void *tz)    /* glibc's struct timezone is newlib's */
+{
+    struct timeval now;
+    int r = gettimeofday(tv != NULL ? &now : NULL, tz);
+    if (r == 0 && tv != NULL) {
+        tv->tv_sec = (int32_t)now.tv_sec;
+        tv->tv_usec = (int32_t)now.tv_usec;
+    }
+    return r;
 }
 
 /* ---- Uuid.random(): random bytes from the board ---- */

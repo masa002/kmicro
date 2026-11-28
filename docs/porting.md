@@ -33,7 +33,7 @@ The other hooks are optional. The runtime has a weak default for each, so a boar
 | Hook | Used by | Without it |
 |---|---|---|
 | `int64_t kmicro_time_ns(void)` | `measureTime`, `TimeSource.Monotonic`, the times in `GC.lastGCInfo`, `usleep` and `sleep`: a monotonic clock, any origin | `GC.lastGCInfo` is null; for the others the program stops with `kmicro panic: measureTime and TimeSource.Monotonic need the board clock: int64_t kmicro_time_ns(void)` |
-| `int64_t kmicro_wall_time_ns(void)` | `Clock.System`, and newlib's `time()` and `gettimeofday()` (from C, and `time` of `platform.posix`): nanoseconds since 1970-01-01 UTC | the program stops with a panic that names the hook; `time()` returns -1 |
+| `int64_t kmicro_wall_time_ns(void)` | `Clock.System`, and newlib's `time()` and `gettimeofday()` (from C, and those of `platform.posix`): nanoseconds since 1970-01-01 UTC | the program stops with a panic that names the hook; `time()` returns -1 |
 | `uint64_t kmicro_random_seed(void)` | the seed of `Random.Default`, read once, when the program first uses `kotlin.random`; with `kbuild.py --init-all`, inside the generated `kt_init_all()` ([writing-kotlin.md](writing-kotlin.md#interrupt-handlers), rule 11) | 0: `Random.Default` repeats its sequence after every reset (`Random(seed)` needs no hook) |
 | `void kmicro_random_bytes(void *buf, size_t n)` | `Uuid.random()`: a true entropy source, such as a hardware random number generator | the program stops with a panic that names the hook |
 | `int kmicro_getc(void)` | `readln`, `readlnOrNull`, `readLine`: the next input byte, waiting if needed; -1 at the end of the input | -1: `readlnOrNull()` returns null, `readln()` throws `ReadAfterEOFException` |
@@ -223,10 +223,13 @@ ld.lld -T board.ld --gc-sections --lto-O2 --target2=abs -o app.elf <C objects> <
   less stack.
 - newlib has no `usleep` and no `sleep`. The runtime's, weak, wait on `kmicro_time_ns` in a loop, with interrupts
   on, for C and for `platform.posix`; a board's own replaces them, for instance one that waits in a low-power
-  mode.
+  mode. They return when that clock has gone on by the time asked, so it must go on where they are called: a
+  clock that counts timer interrupts stands still in an interrupt handler and with interrupts masked, and there
+  they never return.
 - newlib's `time()` and `gettimeofday()` read the clock through the system call `_gettimeofday`, which fails in
   libnosys. The runtime has a weak `_gettimeofday` on `kmicro_wall_time_ns`, which fails with `ENOSYS` as
-  libnosys's does when the board has no such hook; a board's own `_gettimeofday` replaces it.
+  libnosys's does when the board has no such hook. As libgloss's, it takes a null `timeval` and gives the
+  `timezone` UTC; a board's own `_gettimeofday` replaces it.
 - `libgcc.a`: the ARM EHABI unwinder and the compiler helpers. Newlib and libgcc come from the
   `thumb/v7e-m+fp/hard` multilib, the one for a Cortex-M4F with the hard-float calling convention; `CORES` names
   the multilib of each core.
