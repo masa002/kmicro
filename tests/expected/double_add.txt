@@ -1,0 +1,6 @@
+0.5 - 6.1e-11 = 3fdfffffffef3b82, right 3fdfffffffef3b82
+1024.0 - 1.2e-7 = 408fffffffefe4d5, right 408fffffffefe4d5
+65536.0 - 8.2e-6 = 40efffffffeecda9, right 40efffffffeecda9
+4294967296.0 - 0.6 = 41efffffffeccccd, right 41efffffffeccccd
+2^63 - 1351883262 = 43dfffffffebdafa, right 43dfffffffebdafa
+2000 sums of a power of two and a number of the other sign 33 exponents below it: 0 wrong (0 below the right value, 0 above)

@@ -237,6 +237,17 @@ ld.lld -T board.ld --gc-sections --lto-O2 --target2=abs -o app.elf <C objects> <
 - `libgcc.a`: the ARM EHABI unwinder and the compiler helpers. Newlib and libgcc come from the
   `thumb/v7e-m+fp/hard` multilib, the one for a Cortex-M4F with the hard-float calling convention; `CORES` names
   the multilib of each core.
+- `Double` addition and subtraction do not come from libgcc on a core without a double-precision FPU, the
+  Cortex-M4F among them: [runtime/dadd.c](../runtime/dadd.c) defines them (`__aeabi_dadd`, `__aeabi_dsub`,
+  `__aeabi_drsub`), and the link takes them ahead of libgcc's. libgcc's routine for ARM and Thumb-2 code
+  (`_arm_addsubdf3.o`) rounds the sum of two operands of opposite sign whose exponents differ by exactly 33 towards
+  minus infinity when the larger one is a power of two or barely above: `1024.0 - 1.2e-7` and newlib's `tanh` near
+  1 come out one unit in the last place off. The runtime's routine rounds to nearest, ties to even. That object
+  of libgcc also holds the conversions of `Int`, `UInt`, `Long`, `ULong` and `Float` to `Double`, and a program
+  that converts one would link it with its own `__aeabi_dadd`, so the file defines them too. On the Thumb-1 cores
+  it replaces libgcc's routines as well, which are written in C there, right but larger. The file is one of
+  `runtime/*.c` and needs nothing of a board; a link without it gets libgcc's routine back. On a core with a
+  double-precision FPU the compiler adds with its instructions, and the file is empty.
 
 qbuild links a Kotlin runtime function that kmicro does not define to a stub that stops the program with
 `kmicro panic: unimplemented runtime symbol: NAME`, and warns `qbuild: warning: N runtime symbols stubbed`. A board
@@ -442,8 +453,9 @@ board either; it was checked on QEMU's `versatilepb`, a model of ARM's Versatile
 
 - **The flags and the libraries.** `--target=armv5e-none-eabi -mcpu=arm926ej-s -mfpu=none -mfloat-abi=soft`, and
   the xPack GCC's default multilib, `.`: ARM code of ARMv4T with soft float, which GCC links for this core too.
-  libgcc does the floating point. objdump reads such an image as ARMv4T (`blx r2` then shows as
-  `msr SP_hyp, r2, lsr pc`) unless it is told `-m armv5tej`.
+  libgcc does the floating point, but for the `Double` sums and the conversions to `Double` of
+  [runtime/dadd.c](../runtime/dadd.c) ([The link](#the-link)). objdump reads such an image as ARMv4T (`blx r2`
+  then shows as `msr SP_hyp, r2, lsr pc`) unless it is told `-m armv5tej`.
 - **No VBAR.** The vectors are at address 0, or at 0xFFFF0000 when SCTLR.V is set. Address 0 is the null guard, so
   the start code maps the page that holds its vectors a second time, at 0xFFFF0000, and sets SCTLR.V. A vector
   there runs at another address than it is linked for and cannot branch to its entry: it loads the entry's address
