@@ -255,6 +255,9 @@ TESTS = [
          checks=[INSN_CHECK]),
     Test('posix_time', Kotlin('posix_time', ['tests/posix/time.kt'], dict(main=True)),
          ['targets/common/kotlin_main.c']),
+    # Double sums without a double-precision FPU: the runtime's (runtime/dadd.c), not libgcc's; with the FPU, its own
+    Test('double_add', None, ['tests/double/dadd.c']),
+    Test('double_sweep', None, ['tests/double/sweep.c']),
     Test('qbuild_c_files', None, ['tests/qbuild/init.c', 'support/hw.c']),
     Test('qbuild_cxx', None, ['tests/qbuild/cxx.cpp', 'support/hw.c']),
     Test('qbuild_irq', None, ['tests/qbuild/irq.c'], exit=99),

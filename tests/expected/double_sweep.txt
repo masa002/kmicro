@@ -1,0 +1,9 @@
+random bits: 80000 results, hash 7887982c8a23b91d
+exponents 0 to 900 apart: 128000 results, hash e9e7dc592364c569
+ties and near ties: 43200 results, hash fd820a5b6b308655
+33 exponents apart: 16000 results, hash ed65e8152e66d861
+carries and overflow: 24000 results, hash 32b666114cb9f4b5
+cancellation: 24000 results, hash 18e1864196ca1d91
+subnormal operands: 24000 results, hash 5e65f663b220fca9
+zeros, infinities, NaNs: 8900 results, hash 4c45e1ad25cb87bd
+conversions to Double: 100000 results, hash 6cbaaf2077ce08e9

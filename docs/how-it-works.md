@@ -112,6 +112,7 @@ first comment.
 | `strings.c` | `String` (UTF-16, and the compiler's Latin-1 option: `kbuild.py --kotlinc -Xbinary=latin1Strings=true`), `toString`, `println`. |
 | `types.c` | Type checks, identity hash codes, boxing caches, arrays, interface dispatch. |
 | `numbers.c`, `kmath.c` | Numeric helpers and `kotlin.math` on newlib's libm. |
+| `dadd.c` | `Double` addition and subtraction, and the conversions to `Double`, on a core without a double-precision FPU, in place of libgcc's routine, which rounds some sums the wrong way ([porting.md](porting.md#the-link)). With such an FPU the file is empty. |
 | `dtoa/`, `hexfloat.c` | `Double`/`Float` to and from `String` (Apache Harmony code, as in Kotlin/Native); `hexfloat.c` parses hexadecimal text without the Regex engine. |
 | `time.c` | `kotlin.time` and the seed of `Random.Default`, on the board's clock hooks. |
 | `system.c` | `Platform`, `exitProcess`, `readln`, `GC.schedule`, `GC.lastGCInfo`, `Uuid.random`, on the board's input and entropy hooks. |

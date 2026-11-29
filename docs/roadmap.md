@@ -256,7 +256,8 @@ calling convention.
   through the board's interrupt controller (a PL190). What differs is what ARMv5 does not have. There is no VBAR:
   the vectors are at 0xFFFF0000 (SCTLR.V), where the MMU maps the page that holds them a second time. There are no
   exclusive loads and stores: the atomics of Kotlin and of the runtime are functions that mask interrupts, as on
-  ARMv6-M. Floating point is done by libgcc, and the libraries are those of ARMv4T in ARM code (`.`, the xPack
+  ARMv6-M. Floating point is done by libgcc, but for the `Double` sums and the conversions to `Double`, which are the
+  runtime's ([porting.md](porting.md#the-link)), and the libraries are those of ARMv4T in ARM code (`.`, the xPack
   GCC's default), which GCC chooses for this core too. The model of the board reads 0 where it has nothing, so the
   start code maps only its RAM and its peripherals, and an access anywhere else faults. run_all passes.
   The 16 differential tests that were run for the ARM1176JZF-S gave the output of the stock runtime here too.
