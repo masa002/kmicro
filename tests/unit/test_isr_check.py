@@ -270,6 +270,24 @@ class IsrCheck(unittest.TestCase):
         self.assertIn('BOX    kfun:irq#boxes(){}: kfun:irq#boxes(){} -> kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any',
                       lines)
 
+    def test_strict_fails_a_handler_that_is_not_proven_clean(self):
+        # kfun:irq#onTick(){} calls count(), which calls through a pointer
+        text = disassembly(FUNCS).replace('<kfun:irq#count(){}>:\n', '<kfun:irq#count(){}>:\n 8000240:\tblx\tr3\n')
+        lines, bad, _ = isr_check.analyse(text, vector_table(table(0x08000200)))
+        self.assertEqual(bad, 0, lines)
+        lines, bad, _ = isr_check.analyse(text, vector_table(table(0x08000200)), strict=True)
+        self.assertEqual(bad, 1, lines)
+        self.assertEqual(lines, ['note   kfun:irq#onTick(){}: 1 indirect call site(s) not followed: not proven clean',
+                                 '2 interrupt handler(s) checked: no path to an allocation',
+                                 '--strict: 1 handler(s) with indirect calls not followed'])
+        # --callback does not change that: the call can still go elsewhere. A path to an allocation counts as well
+        lines, bad, _ = isr_check.analyse(text, vector_table(table(0x08000280)), callbacks=['kfun:irq#onTick(){}'],
+                                          strict=True)
+        self.assertEqual(bad, 3, lines)
+        self.assertEqual(lines[-1], '--strict: 2 handler(s) with indirect calls not followed')
+        lines, bad, _ = isr_check.analyse(disassembly(FUNCS), vector_table(table(0x08000200)), strict=True)
+        self.assertEqual((bad, lines[-1]), (0, '--strict: 0 handler(s) with indirect calls not followed'))
+
     def test_indirect_calls_are_counted(self):
         # a call through a pointer, also as a tail call (bx r0) or a load into pc; none of them is a return
         for insn in ('blx\tr3', 'blx\tip', 'bx\tr0', 'bxne\tr3', 'mov\tpc, r2', 'ldr.w\tpc, [r4, #8]'):

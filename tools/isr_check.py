@@ -4,6 +4,7 @@
 """Static check of a firmware image: no interrupt handler can reach a Kotlin allocation.
 
     python tools/isr_check.py firmware.elf [--vectors SECTION] [--handlers SECTION] [--callback NAME ...] [--boxing]
+                              [--strict]
 
     --vectors   the section that holds the vector table of a Cortex-M, when the linker script does not call it
                 .isr_vector (.vectors, .intvec, .vector_table ...). A section that goes on with code (.text, with
@@ -15,6 +16,9 @@
     --boxing    also list every call outside the standard library that boxes an Int, Long, Short or Byte, in any
                 code (an unsigned == / != or a generic container of a primitive), and fail on them. kbuild keeps the
                 box functions out of line, so the call is there to find
+    --strict    also fail on a handler that is not proven clean: one that reaches a call through a pointer, which
+                cannot be followed here (a lambda, a virtual call, a C function pointer). The report says
+                "--strict: N handler(s) with indirect calls not followed"
 
 The handlers are the entries of the vector table (.isr_vector, without the initial stack pointer and the reset
 handler), whatever their names: under LTO the C name kbuild --c-api gives a Kotlin handler (SysTick_Handler) is
@@ -45,10 +49,11 @@ the code of a library throw that the call never reaches. A `catch` is not seen: 
 catches itself is left out too, though the function goes on, and a handler still creates it (docs/writing-kotlin.md).
 Other indirect calls (function pointers, virtual calls) cannot be followed here and are counted per handler, also
 those on the way to a library throw: a handler that has one is not proven clean. --callback names the functions such
-a call reaches.
+a call reaches; --strict makes such a handler fail, also when --callback names them, as this tool cannot see that the
+call reaches only those.
 
-Exit status: 0 when no handler reaches an allocation, 1 when one does (or --boxing finds a box), 2 when the image
-cannot be read or has no handler.
+Exit status: 0 when no handler reaches an allocation, 1 when one does (or --boxing finds a box, or --strict a handler
+that is not proven clean), 2 when the image cannot be read or has no handler.
 """
 import argparse
 import re
@@ -456,10 +461,11 @@ def walk(root, calls, indirect):
     return hits, lazies, ind
 
 
-def analyse(disasm, vectors, callbacks=(), boxing=False, section='.isr_vector', handlers=''):
+def analyse(disasm, vectors, callbacks=(), boxing=False, section='.isr_vector', handlers='', strict=False):
     """The report: (lines, number of failures, number of handlers). vectors: the dump of the vector table's section,
-    empty when the image has no section of that name; handlers: the same for a table of handler addresses. Raises
-    ValueError when there is nothing to check."""
+    empty when the image has no section of that name; handlers: the same for a table of handler addresses; strict: a
+    handler with an indirect call that is not followed counts as a failure. Raises ValueError when there is nothing
+    to check."""
     calls, indirect, start = parse_disassembly(disasm)
     if not calls:
         raise ValueError('no functions in the disassembly')
@@ -476,7 +482,7 @@ def analyse(disasm, vectors, callbacks=(), boxing=False, section='.isr_vector', 
     if not words and not table:
         lines.append(f'note   no vector table: the image has no section {section}. Only the functions named like '
                      'handlers were checked; --vectors SECTION names the section that holds the table')
-    bad = 0
+    bad = unproven = 0
     for root in roots:
         hits, lazies, ind = walk(root, calls, indirect)
         for kind, p in hits:
@@ -485,8 +491,12 @@ def analyse(disasm, vectors, callbacks=(), boxing=False, section='.isr_vector', 
         if ind:
             lines.append(f'note   {root}: {ind} indirect call site(s) not followed: not proven clean')
         bad += len(hits)
+        unproven += bool(ind)
     lines.append(f'{len(roots)} interrupt handler(s) checked: '
                  + ('no path to an allocation' if not bad else f'{bad} path(s) to an allocation'))
+    if strict:
+        lines.append(f'--strict: {unproven} handler(s) with indirect calls not followed')
+        bad += unproven
     if boxing:          # boxing anywhere in the program's own code, handler or not
         boxes = sorted((f, g) for f, gs in calls.items() for g in gs if BOX.search(g)
                        and not f.startswith('kfun:kotlin'))
@@ -507,13 +517,14 @@ def objdump(elf, *args):
 
 def main():
     ap = argparse.ArgumentParser(usage='python tools/isr_check.py firmware.elf [--vectors SECTION] '
-                                 '[--handlers SECTION] [--callback NAME ...] [--boxing]',
+                                 '[--handlers SECTION] [--callback NAME ...] [--boxing] [--strict]',
                                  description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('elf', type=Path, help=argparse.SUPPRESS)
     ap.add_argument('--vectors', metavar='SECTION', help=argparse.SUPPRESS)
     ap.add_argument('--handlers', metavar='SECTION', help=argparse.SUPPRESS)
     ap.add_argument('--callback', action='append', default=[], help=argparse.SUPPRESS)
     ap.add_argument('--boxing', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--strict', action='store_true', help=argparse.SUPPRESS)
     args = ap.parse_args()
     if not args.elf.is_file():
         print(f'isr_check: no such file: {args.elf}', file=sys.stderr)
@@ -535,7 +546,7 @@ def main():
         sys.exit(2)
     handlers = objdump(args.elf, '-s', '-j', table) if has_table else ''
     try:
-        lines, bad, _ = analyse(disasm, vectors, args.callback, args.boxing, section, handlers)
+        lines, bad, _ = analyse(disasm, vectors, args.callback, args.boxing, section, handlers, args.strict)
     except ValueError as e:
         print(f'isr_check: {args.elf}: {e}', file=sys.stderr)
         sys.exit(2)

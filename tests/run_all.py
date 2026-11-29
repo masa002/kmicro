@@ -365,6 +365,7 @@ TESTS = [
     Test('selftest_stm32l431', command=board_build),
     Test('irq', IRQ, ['examples/irq/main.c', 'support/hw.c'], m_profile=SYSTICK,
          checks=[Check('isr_check', ['tools/isr_check.py', '{elf}']),
+                 Check('isr_check_strict', ['tools/isr_check.py', '{elf}', '--strict']),
                  Check('gen_regs', ['tools/gen_regs.py', '--header', 'examples/irq/systick.h', '--sources',
                                     'examples/irq', '--out', '{dir}/gen/Regs.kt', '--package', 'irq'],
                        same=('{dir}/gen/Regs.kt', 'examples/irq/Regs.kt')), INSN_CHECK]),
