@@ -5,6 +5,7 @@
 usage: python tests/unit/test_isr_check.py      (or python -m unittest discover tests/unit)
 """
 import io
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -12,6 +13,20 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import isr_check  # noqa: E402
+
+FIXTURE = Path(__file__).resolve().parent / 'fixtures/register_calls.txt'
+
+
+def images():
+    """The images of fixtures/register_calls.txt, each the objdump text of some of its functions: {title: text}."""
+    out, title = {}, None
+    for line in FIXTURE.read_text(encoding='utf-8').splitlines():
+        if line.startswith('# image: '):
+            title = line[len('# image: '):]
+            out[title] = ''
+        elif title:
+            out[title] += line + '\n'
+    return out
 
 
 def disassembly(functions):
@@ -295,6 +310,100 @@ class IsrCheck(unittest.TestCase):
             lines, bad, _ = isr_check.analyse(text, vector_table(table(0x08000200)))
             self.assertEqual(bad, 1, lines)
             self.assertIn('ALLOC  fault: fault -> AllocInstance', lines, call)
+
+    def test_a_function_called_through_a_register(self):
+        # kbuild --size: the handler calls record() three times and the getter of `ticks` four times, each through a
+        # register loaded once from its literal pool (ldr r6, [pc, #68]; blx r6). Those are calls of record(), and
+        # the handler allocates
+        text = images()['a SysTick handler that calls record() three times, cortex-m4f, kbuild --size']
+        calls, indirect, _ = isr_check.parse_disassembly(text)
+        handler, record = 'kfun:app#sysTickHandler(){}', 'kfun:app#record(kotlin.Int;kotlin.Int){}'
+        self.assertEqual(calls[handler], {'CallInitGlobalPossiblyLock', 'kfun:app#<get-ticks>(){}kotlin.Int', record})
+        self.assertEqual(indirect[handler], 0)
+        lines, bad, _ = isr_check.analyse(text, vector_table([0x20018000, 0, 0x08007d05]))
+        self.assertEqual(lines, [f'ALLOC  {handler}: {handler} -> {record} -> AllocInstance',
+                                 f'LAZY   {handler}: {handler} -> CallInitGlobalPossiblyLock',
+                                 '1 interrupt handler(s) checked: 1 path(s) to an allocation'])
+        self.assertEqual(bad, 1)
+
+    def test_the_shapes_of_calls_through_a_register(self):
+        # code built for size, Kotlin and C: an if/else that calls one of two functions three times (an IT block on
+        # Thumb-2, branches on Thumb-1), a tail call (mov r2, r5; ldmia.w sp!, {r4, r5, r7, lr}; bx r2), the cases
+        # of a when (tbb on Thumb-2, add pc, r4 on Thumb-1), a pointer chosen by a condition, a loop
+        record, quiet = 'kfun:app#record(kotlin.Int;kotlin.Int){}', 'kfun:app#quiet(kotlin.Int;kotlin.Int){}'
+        expected = {'kfun:app#branchHandler(kotlin.Int){}': {record, quiet},
+                    'kfun:app#tailHandler(kotlin.Int){}': {record},
+                    'kfun:app#whenHandler(kotlin.Int){}kotlin.Int': {record, quiet},
+                    'c_select': {'c_note', 'c_other'}, 'c_loop': {'c_note'}}
+        seen = 0
+        for title, text in images().items():
+            calls, indirect, _ = isr_check.parse_disassembly(text)
+            for f in expected.keys() & calls.keys():
+                self.assertLessEqual(expected[f], calls[f], (title, f))
+                self.assertEqual(indirect[f], 0, (title, f))
+                seen += 1
+        self.assertEqual(seen, 8)
+
+    def through(self, code, more=()):
+        """parse_disassembly of FUNCS and kfun:irq#tick(){} with these instructions (listing()), in which '=k' is a
+        load from the literal pool, of the k-th instruction: (the functions tick calls, its indirect calls)."""
+        name, at = 'kfun:irq#tick(){}', 0x08000400
+
+        def pool(m):
+            k = 2 * int(m.group(1))
+            return f'[pc, #{k}]\t@ ({at + k:x} <{name}+0x{k:x}>)'
+        funcs = FUNCS + list(more)
+        text = disassembly(funcs) + listing(at, name, [re.sub(r'=(\d+)', pool, c) for c in code], funcs)
+        calls, indirect, _ = isr_check.parse_disassembly(text)
+        return calls[name], indirect[name]
+
+    def test_calls_through_a_register_on_other_cores(self):
+        record, count = 'kfun:irq#record(){}', 'kfun:irq#count(){}'
+        # ARMv4T has no blx: a call is mov lr, pc and bx, and the code goes on after it
+        code = ['push\t{r4, lr}', 'ldr\tr4, =7', 'mov\tlr, pc', 'bx\tr4', 'mov\tlr, pc', 'bx\tr4', 'pop\t{r4, pc}',
+                '.word\t0x08000280']
+        self.assertEqual(self.through(code), ({record}, 0))
+        # movw and movt, and a tail call through a register that was copied
+        code = ['movw\tr3, #641', 'movt\tr3, #2048', 'mov\tip, r3', 'bx\tip']
+        self.assertEqual(self.through(code), ({record}, 0))
+        # a register that r4-r11 get on one way only: the other way brings the caller's value, which compiled code
+        # never calls
+        code = ['push\t{r4, lr}', 'cbz\tr0, @3', 'ldr\tr4, =6', 'blx\tr4', 'pop\t{r4, pc}', 'nop', '.word\t0x08000281']
+        self.assertEqual(self.through(code), ({record}, 0))
+
+    def test_calls_through_a_register_that_are_not_resolved(self):
+        word = '.word\t0x08000281'
+        for why, code in (
+                ('loaded again from memory', ['ldr\tr4, =4', 'ldr\tr4, [r4, #0]', 'blx\tr4', 'pop\t{r4, pc}', word]),
+                ('changed', ['ldr\tr4, =4', 'adds\tr4, #4', 'blx\tr4', 'pop\t{r4, pc}', word]),
+                ('r0-r3 and r12 after a call', ['ldr\tr3, =4', 'bl\t<fault>', 'blx\tr3', 'pop\t{r4, pc}', word]),
+                ('an argument on the other way', ['cbz\tr0, @2', 'ldr\tr3, =4', 'blx\tr3', 'pop\t{r4, pc}', word]),
+                ('in ARM code, with a condition', ['ldr\tr3, =4', 'movne\tr3, r0', 'blx\tr3', 'pop\t{r4, pc}', word]),
+                ('a word that is not a function', ['ldr\tr3, =4', 'blx\tr3', 'pop\t{r4, pc}', 'nop',
+                                                   '.word\t0x08000283']),
+                ('no word in the pool', ['ldr\tr3, =4', 'blx\tr3', 'pop\t{r4, pc}', 'nop', 'nop'])):
+            self.assertEqual(self.through(code)[1], 1, why)
+        # an address that is only passed or stored is no call
+        code = ['ldr\tr0, =5', 'bl\t<fault>', 'ldr\tr1, =5', 'str\tr1, [r4, #0]', 'pop\t{r4, pc}', word]
+        self.assertEqual(self.through(code), ({'fault'}, 0))
+
+    def test_the_jump_of_a_switch_can_land_anywhere(self):
+        # ARM's ldr pc, [r2, r0, lsl #2] has no table that this tool reads: r4 can still hold what it held at the
+        # jump where the case loads count() and calls
+        code = ['push\t{r4, lr}', 'ldr\tr4, =7', 'ldr\tpc, [r2, r0, lsl #2]', 'ldr\tr4, =8', 'blx\tr4',
+                'pop\t{r4, pc}', 'nop', '.word\t0x08000281', '.word\t0x08000241']
+        self.assertEqual(self.through(code), ({'kfun:irq#record(){}', 'kfun:irq#count(){}'}, 0))
+
+    def test_a_call_of_the_program_through_a_register_before_a_library_throw_is_followed(self):
+        # the call of before_a_library_throw() through a register that holds the address of the program's function
+        fail = 'kfun:irq#fail(kotlin.Any){}kotlin.Nothing'
+        box = 'kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any'
+        code = ['push\t{r4, lr}', 'cmp\tr0, #4', 'beq.n\t@6', 'cmp\tr0, #9', 'bhi.n\t@9', 'pop\t{r4, pc}',
+                'ldr\tr4, [pc, #24]\t@ (8000418 <kfun:irq#digit(){}+0x18>)', f'bl\t<{box}>', 'blx\tr4',
+                'bl\t<AllocInstance>', f'bl\t<{IAE}>', 'bl\t<kmicro_library_throw>', '.word\t0x08000501']
+        lines, bad, _ = self.throwing(code, [(0x08000500, fail, ['AllocInstance', 'ThrowException'])])
+        self.assertIn(f'ALLOC  kfun:irq#digit(){{}}: kfun:irq#digit(){{}} -> {fail} -> AllocInstance', lines)
+        self.assertFalse(any(IAE in line or line.startswith('note') for line in lines), lines)
 
     def test_an_image_without_the_table_says_so(self):
         # kfun:irq#record(){} allocates and is a handler only by the table: without the table nobody looks at it

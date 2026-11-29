@@ -1,0 +1,3 @@
+ALLOC  kfun:isr#sysTickHandler(){}: kfun:isr#sysTickHandler(){} -> kfun:isr#record(kotlin.Int;kotlin.Int){} -> AllocInstance
+LAZY   kfun:isr#sysTickHandler(){}: kfun:isr#sysTickHandler(){} -> {*}
+2 interrupt handler(s) checked: 1 path(s) to an allocation

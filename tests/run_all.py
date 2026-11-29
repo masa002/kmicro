@@ -161,6 +161,8 @@ INTERRUPTS = Kotlin('interrupts', ['tests/interrupts'], dict(c_api=['tests/inter
                                                              init_all='kt_init_all',
                                                              defs=['tests/interrupts/uart.driver.def',
                                                                    'tests/interrupts/timer.def']))
+SIZE_ISR = Kotlin('size_isr', ['tests/size_isr'], dict(c_api=['tests/size_isr/isr.h'], package='isr',
+                                                       init_all='kt_init_all', size=True))
 WINDOW = Kotlin('interrupt_window', ['tests/interrupt_window'], dict(defs=['support/hw.def']))
 NATIVES = Kotlin('natives', ['tests/natives/natives.kt'])
 MEMORY = Kotlin('memory', ['tests/memory/memory.kt', 'tests/memory/globals.kt'])
@@ -173,6 +175,7 @@ NO_ALLOC = Check('isr_check', ['tools/isr_check.py', '{elf}'], expected='isr_no_
 REGEX = 'the Regex engine, which CANON_EQ needs, is most of its flash'
 PENDS = 'its Kotlin code pends SysTick in the System Control Block'
 SYSTICK = 'the example programs SysTick, the timer of the Cortex-M cores, from Kotlin'
+KOTLIN_SYSTICK = 'its handler is the Kotlin SysTick_Handler, which the vector table of a Cortex-M core calls'
 
 
 def uncaught(name, macro, exit=98, **kw):
@@ -276,6 +279,11 @@ TESTS = [
     # (with --size the backend merges small globals, which must not happen to the states the table is tied to)
     Test('isr_init_all_library_size', Kotlin('interrupts', INTERRUPTS.srcs, dict(INTERRUPTS.opts, size=True)),
          ['tests/interrupts/main.c'], exit=0, case={'TEST_LIBRARY': 1}, tick=True, checks=[NO_ALLOC]),
+    # (--size calls a function that a block calls three times through a register, blx r4: isr_check follows it to
+    # the handler's allocation, and --boxing to the boxes of the thread code)
+    Test('isr_size_alloc', SIZE_ISR, ['tests/size_isr/main.c'], exit=98, tick=True, m_profile=KOTLIN_SYSTICK,
+         checks=[Check('isr_check', ['tools/isr_check.py', '{elf}'], exit=1),
+                 Check('isr_check_boxing', ['tools/isr_check.py', '{elf}', '--boxing'], exit=1)]),
     isr('isr_init_all_structs', 'TEST_STRUCTS', exit=0, checks=[NO_ALLOC]),
     # (the start code of the QEMU targets has a seed hook: -D renames it, and the runtime's default, so that the
     # driver's own hook counts the calls)

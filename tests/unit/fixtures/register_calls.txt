@@ -1,0 +1,443 @@
+# Listings of arm-none-eabi-objdump -d --no-show-raw-insn, for tests/unit/test_isr_check.py: functions copied
+# from images that kmicro built, and in place of the functions they call a stub at the same address. Each
+# image starts with a line "# image: ...".
+
+# image: a SysTick handler that calls record() three times, cortex-m4f, kbuild --size
+
+08001000 <AllocInstance>:
+ 8001000:	push	{r7, lr}
+ 8001002:	pop	{r7, pc}
+
+08006000 <CallInitGlobalPossiblyLock>:
+ 8006000:	push	{r7, lr}
+ 8006002:	pop	{r7, pc}
+
+08007c30 <kfun:app#<get-ticks>(){}kotlin.Int>:
+ 8007c30:	push	{r7, lr}
+ 8007c32:	pop	{r7, pc}
+
+08007c54 <kfun:app#record(kotlin.Int;kotlin.Int){}>:
+ 8007c54:	push	{r7, lr}
+ 8007c56:	bl	8001000 <AllocInstance>
+ 8007c5a:	pop	{r7, pc}
+
+08007d04 <kfun:app#sysTickHandler(){}>:
+ 8007d04:	push	{r4, r5, r6, lr}
+ 8007d06:	ldr	r5, [pc, #80]	@ (8007d58 <kfun:app#sysTickHandler(){}+0x54>)
+ 8007d08:	ldr	r0, [r5, #84]	@ 0x54
+ 8007d0a:	cmp	r0, #2
+ 8007d0c:	beq.n	8007d18 <kfun:app#sysTickHandler(){}+0x14>
+ 8007d0e:	ldr	r1, [pc, #76]	@ (8007d5c <kfun:app#sysTickHandler(){}+0x58>)
+ 8007d10:	add.w	r0, r5, #84	@ 0x54
+ 8007d14:	bl	8006000 <CallInitGlobalPossiblyLock>
+ 8007d18:	ldr	r4, [pc, #68]	@ (8007d60 <kfun:app#sysTickHandler(){}+0x5c>)
+ 8007d1a:	blx	r4
+ 8007d1c:	ldr	r6, [pc, #68]	@ (8007d64 <kfun:app#sysTickHandler(){}+0x60>)
+ 8007d1e:	mov	r1, r0
+ 8007d20:	movs	r0, #0
+ 8007d22:	blx	r6
+ 8007d24:	blx	r4
+ 8007d26:	mov	r1, r0
+ 8007d28:	movs	r0, #1
+ 8007d2a:	blx	r6
+ 8007d2c:	blx	r4
+ 8007d2e:	mov	r1, r0
+ 8007d30:	movs	r0, #2
+ 8007d32:	blx	r6
+ 8007d34:	blx	r4
+ 8007d36:	mov	r4, r0
+ 8007d38:	ldr	r0, [r5, #84]	@ 0x54
+ 8007d3a:	cmp	r0, #2
+ 8007d3c:	beq.n	8007d48 <kfun:app#sysTickHandler(){}+0x44>
+ 8007d3e:	ldr	r1, [pc, #28]	@ (8007d5c <kfun:app#sysTickHandler(){}+0x58>)
+ 8007d40:	add.w	r0, r5, #84	@ 0x54
+ 8007d44:	bl	8006000 <CallInitGlobalPossiblyLock>
+ 8007d48:	adds	r0, r4, #1
+ 8007d4a:	dmb	sy
+ 8007d4e:	str	r0, [r5, #76]	@ 0x4c
+ 8007d50:	dmb	sy
+ 8007d54:	pop	{r4, r5, r6, pc}
+ 8007d56:	nop
+ 8007d58:	.word	0x2000497c
+ 8007d5c:	.word	0x080062d9
+ 8007d60:	.word	0x08007c31
+ 8007d64:	.word	0x08007c55
+
+# image: Thumb-2, cortex-m4f: Kotlin built with --size, C with clang -Oz
+
+080001d0 <c_note>:
+ 80001d0:	push	{r7, lr}
+ 80001d2:	pop	{r7, pc}
+
+080001e0 <c_other>:
+ 80001e0:	push	{r7, lr}
+ 80001e2:	pop	{r7, pc}
+
+08001000 <AllocInstance>:
+ 8001000:	push	{r7, lr}
+ 8001002:	pop	{r7, pc}
+
+08006080 <CallInitGlobalPossiblyLock>:
+ 8006080:	push	{r7, lr}
+ 8006082:	pop	{r7, pc}
+
+08007c8c <kfun:app#<get-next>(){}kotlin.Int>:
+ 8007c8c:	push	{r7, lr}
+ 8007c8e:	pop	{r7, pc}
+
+08007cb0 <kfun:app#<set-next>(kotlin.Int){}>:
+ 8007cb0:	push	{r7, lr}
+ 8007cb2:	pop	{r7, pc}
+
+08007cf8 <kfun:app#record(kotlin.Int;kotlin.Int){}>:
+ 8007cf8:	push	{r7, lr}
+ 8007cfa:	bl	8001000 <AllocInstance>
+ 8007cfe:	pop	{r7, pc}
+
+08007d90 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>:
+ 8007d90:	push	{r7, lr}
+ 8007d92:	pop	{r7, pc}
+
+08007ecc <kfun:app#branchHandler(kotlin.Int){}>:
+ 8007ecc:	push	{r4, r5, r7, lr}
+ 8007ece:	mov	r4, r0
+ 8007ed0:	ldr	r0, [pc, #52]	@ (8007f08 <kfun:app#branchHandler(kotlin.Int){}+0x3c>)
+ 8007ed2:	ldr	r1, [r0, #80]	@ 0x50
+ 8007ed4:	cmp	r1, #2
+ 8007ed6:	beq.n	8007ee0 <kfun:app#branchHandler(kotlin.Int){}+0x14>
+ 8007ed8:	ldr	r1, [pc, #48]	@ (8007f0c <kfun:app#branchHandler(kotlin.Int){}+0x40>)
+ 8007eda:	adds	r0, #80	@ 0x50
+ 8007edc:	bl	8006080 <CallInitGlobalPossiblyLock>
+ 8007ee0:	cmp	r4, #4
+ 8007ee2:	ite	lt
+ 8007ee4:	ldrlt	r5, [pc, #40]	@ (8007f10 <kfun:app#branchHandler(kotlin.Int){}+0x44>)
+ 8007ee6:	ldrge	r5, [pc, #44]	@ (8007f14 <kfun:app#branchHandler(kotlin.Int){}+0x48>)
+ 8007ee8:	mov	r1, r4
+ 8007eea:	movs	r0, #0
+ 8007eec:	blx	r5
+ 8007eee:	movs	r0, #1
+ 8007ef0:	mov	r1, r4
+ 8007ef2:	blx	r5
+ 8007ef4:	movs	r0, #2
+ 8007ef6:	mov	r1, r4
+ 8007ef8:	blx	r5
+ 8007efa:	movs	r0, #9
+ 8007efc:	mov	r1, r4
+ 8007efe:	ldmia.w	sp!, {r4, r5, r7, lr}
+ 8007f02:	b.w	8007d90 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>
+ 8007f06:	nop
+ 8007f08:	.word	0x2000499c
+ 8007f0c:	.word	0x08006359
+ 8007f10:	.word	0x08007d91
+ 8007f14:	.word	0x08007cf9
+
+08007de4 <kfun:app#tailHandler(kotlin.Int){}>:
+ 8007de4:	push	{r4, r5, r7, lr}
+ 8007de6:	mov	r4, r0
+ 8007de8:	ldr	r0, [pc, #40]	@ (8007e14 <kfun:app#tailHandler(kotlin.Int){}+0x30>)
+ 8007dea:	ldr	r1, [r0, #80]	@ 0x50
+ 8007dec:	cmp	r1, #2
+ 8007dee:	beq.n	8007df8 <kfun:app#tailHandler(kotlin.Int){}+0x14>
+ 8007df0:	ldr	r1, [pc, #36]	@ (8007e18 <kfun:app#tailHandler(kotlin.Int){}+0x34>)
+ 8007df2:	adds	r0, #80	@ 0x50
+ 8007df4:	bl	8006080 <CallInitGlobalPossiblyLock>
+ 8007df8:	ldr	r5, [pc, #32]	@ (8007e1c <kfun:app#tailHandler(kotlin.Int){}+0x38>)
+ 8007dfa:	movs	r0, #0
+ 8007dfc:	mov	r1, r4
+ 8007dfe:	blx	r5
+ 8007e00:	movs	r0, #1
+ 8007e02:	mov	r1, r4
+ 8007e04:	blx	r5
+ 8007e06:	movs	r0, #2
+ 8007e08:	mov	r1, r4
+ 8007e0a:	mov	r2, r5
+ 8007e0c:	ldmia.w	sp!, {r4, r5, r7, lr}
+ 8007e10:	bx	r2
+ 8007e12:	nop
+ 8007e14:	.word	0x2000499c
+ 8007e18:	.word	0x08006359
+ 8007e1c:	.word	0x08007cf9
+
+08007e20 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int>:
+ 8007e20:	push	{r4, lr}
+ 8007e22:	mov	r4, r0
+ 8007e24:	ldr	r0, [pc, #148]	@ (8007ebc <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x9c>)
+ 8007e26:	ldr	r1, [r0, #80]	@ 0x50
+ 8007e28:	cmp	r1, #2
+ 8007e2a:	beq.n	8007e34 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x14>
+ 8007e2c:	ldr	r1, [pc, #144]	@ (8007ec0 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa0>)
+ 8007e2e:	adds	r0, #80	@ 0x50
+ 8007e30:	bl	8006080 <CallInitGlobalPossiblyLock>
+ 8007e34:	cmp	r4, #5
+ 8007e36:	bhi.n	8007eae <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x8e>
+ 8007e38:	tbb	[pc, r4]
+ 8007e3c:	.word	0x22152c03
+ 8007e40:	.short	0x370c
+ 8007e42:	ldr	r4, [pc, #128]	@ (8007ec4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa4>)
+ 8007e44:	movs	r0, #0
+ 8007e46:	movs	r1, #1
+ 8007e48:	blx	r4
+ 8007e4a:	movs	r0, #0
+ 8007e4c:	movs	r1, #2
+ 8007e4e:	blx	r4
+ 8007e50:	movs	r0, #0
+ 8007e52:	b.n	8007ea4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x84>
+ 8007e54:	ldr	r4, [pc, #108]	@ (8007ec4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa4>)
+ 8007e56:	movs	r0, #4
+ 8007e58:	movs	r1, #1
+ 8007e5a:	blx	r4
+ 8007e5c:	movs	r0, #4
+ 8007e5e:	movs	r1, #2
+ 8007e60:	blx	r4
+ 8007e62:	movs	r0, #4
+ 8007e64:	b.n	8007ea4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x84>
+ 8007e66:	ldr	r4, [pc, #92]	@ (8007ec4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa4>)
+ 8007e68:	movs	r0, #2
+ 8007e6a:	movs	r1, #1
+ 8007e6c:	blx	r4
+ 8007e6e:	movs	r0, #2
+ 8007e70:	movs	r1, #2
+ 8007e72:	bl	8007d90 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>
+ 8007e76:	movs	r0, #2
+ 8007e78:	movs	r1, #3
+ 8007e7a:	blx	r4
+ 8007e7c:	movs	r0, #2
+ 8007e7e:	b.n	8007e90 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x70>
+ 8007e80:	ldr	r4, [pc, #68]	@ (8007ec8 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa8>)
+ 8007e82:	movs	r0, #3
+ 8007e84:	movs	r1, #1
+ 8007e86:	blx	r4
+ 8007e88:	movs	r0, #3
+ 8007e8a:	movs	r1, #2
+ 8007e8c:	blx	r4
+ 8007e8e:	movs	r0, #3
+ 8007e90:	movs	r1, #4
+ 8007e92:	b.n	8007ea6 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x86>
+ 8007e94:	ldr	r4, [pc, #48]	@ (8007ec8 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0xa8>)
+ 8007e96:	movs	r0, #1
+ 8007e98:	movs	r1, #1
+ 8007e9a:	blx	r4
+ 8007e9c:	movs	r0, #1
+ 8007e9e:	movs	r1, #2
+ 8007ea0:	blx	r4
+ 8007ea2:	movs	r0, #1
+ 8007ea4:	movs	r1, #3
+ 8007ea6:	blx	r4
+ 8007ea8:	b.n	8007eb4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x94>
+ 8007eaa:	movs	r0, #7
+ 8007eac:	b.n	8007eb0 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x90>
+ 8007eae:	movs	r0, #9
+ 8007eb0:	bl	8007cb0 <kfun:app#<set-next>(kotlin.Int){}>
+ 8007eb4:	ldmia.w	sp!, {r4, lr}
+ 8007eb8:	b.w	8007c8c <kfun:app#<get-next>(){}kotlin.Int>
+ 8007ebc:	.word	0x2000499c
+ 8007ec0:	.word	0x08006359
+ 8007ec4:	.word	0x08007cf9
+ 8007ec8:	.word	0x08007d91
+
+0800022c <c_select>:
+ 800022c:	push	{r4, r5, r7, lr}
+ 800022e:	mov	r4, r0
+ 8000230:	ldr	r0, [pc, #28]	@ (8000250 <c_select+0x24>)
+ 8000232:	ldr	r1, [pc, #32]	@ (8000254 <c_select+0x28>)
+ 8000234:	cmp	r4, #3
+ 8000236:	it	gt
+ 8000238:	movgt	r1, r0
+ 800023a:	mov	r0, r4
+ 800023c:	mov	r5, r1
+ 800023e:	blx	r1
+ 8000240:	adds	r0, r4, #1
+ 8000242:	blx	r5
+ 8000244:	adds	r0, r4, #2
+ 8000246:	mov	r1, r5
+ 8000248:	ldmia.w	sp!, {r4, r5, r7, lr}
+ 800024c:	bx	r1
+ 800024e:	nop
+ 8000250:	.word	0x080001d1
+ 8000254:	.word	0x080001e1
+
+08000258 <c_loop>:
+ 8000258:	push	{r3, r4, r5, r6, r7, lr}
+ 800025a:	ldr	r7, [pc, #28]	@ (8000278 <c_loop+0x20>)
+ 800025c:	mov	r4, r0
+ 800025e:	movs	r5, #0
+ 8000260:	cmp	r5, r4
+ 8000262:	it	ge
+ 8000264:	popge	{r3, r4, r5, r6, r7, pc}
+ 8000266:	mov	r0, r5
+ 8000268:	blx	r7
+ 800026a:	adds	r6, r5, #1
+ 800026c:	mov	r0, r6
+ 800026e:	blx	r7
+ 8000270:	adds	r0, r5, #2
+ 8000272:	blx	r7
+ 8000274:	mov	r5, r6
+ 8000276:	b.n	8000260 <c_loop+0x8>
+ 8000278:	.word	0x080001d1
+
+# image: Thumb-1, cortex-m0plus: the same
+
+080001d0 <c_note>:
+ 80001d0:	push	{r7, lr}
+ 80001d2:	pop	{r7, pc}
+
+080001e0 <c_other>:
+ 80001e0:	push	{r7, lr}
+ 80001e2:	pop	{r7, pc}
+
+08001000 <AllocInstance>:
+ 8001000:	push	{r7, lr}
+ 8001002:	pop	{r7, pc}
+
+08005900 <CallInitGlobalPossiblyLock>:
+ 8005900:	push	{r7, lr}
+ 8005902:	pop	{r7, pc}
+
+08007498 <kfun:app#<get-next>(){}kotlin.Int>:
+ 8007498:	push	{r7, lr}
+ 800749a:	pop	{r7, pc}
+
+080074c0 <kfun:app#<set-next>(kotlin.Int){}>:
+ 80074c0:	push	{r7, lr}
+ 80074c2:	pop	{r7, pc}
+
+08007508 <kfun:app#record(kotlin.Int;kotlin.Int){}>:
+ 8007508:	push	{r7, lr}
+ 800750a:	bl	8001000 <AllocInstance>
+ 800750e:	pop	{r7, pc}
+
+080075a0 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>:
+ 80075a0:	push	{r7, lr}
+ 80075a2:	pop	{r7, pc}
+
+080076bc <kfun:app#branchHandler(kotlin.Int){}>:
+ 80076bc:	push	{r4, r5, r7, lr}
+ 80076be:	mov	r4, r0
+ 80076c0:	ldr	r0, [pc, #52]	@ (80076f8 <kfun:app#branchHandler(kotlin.Int){}+0x3c>)
+ 80076c2:	ldr	r1, [r0, #80]	@ 0x50
+ 80076c4:	cmp	r1, #2
+ 80076c6:	beq.n	80076d0 <kfun:app#branchHandler(kotlin.Int){}+0x14>
+ 80076c8:	adds	r0, #80	@ 0x50
+ 80076ca:	ldr	r1, [pc, #48]	@ (80076fc <kfun:app#branchHandler(kotlin.Int){}+0x40>)
+ 80076cc:	bl	8005900 <CallInitGlobalPossiblyLock>
+ 80076d0:	movs	r0, #0
+ 80076d2:	cmp	r4, #4
+ 80076d4:	blt.n	80076da <kfun:app#branchHandler(kotlin.Int){}+0x1e>
+ 80076d6:	ldr	r5, [pc, #44]	@ (8007704 <kfun:app#branchHandler(kotlin.Int){}+0x48>)
+ 80076d8:	b.n	80076dc <kfun:app#branchHandler(kotlin.Int){}+0x20>
+ 80076da:	ldr	r5, [pc, #36]	@ (8007700 <kfun:app#branchHandler(kotlin.Int){}+0x44>)
+ 80076dc:	mov	r1, r4
+ 80076de:	blx	r5
+ 80076e0:	movs	r0, #1
+ 80076e2:	mov	r1, r4
+ 80076e4:	blx	r5
+ 80076e6:	movs	r0, #2
+ 80076e8:	mov	r1, r4
+ 80076ea:	blx	r5
+ 80076ec:	movs	r0, #9
+ 80076ee:	mov	r1, r4
+ 80076f0:	bl	80075a0 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>
+ 80076f4:	pop	{r4, r5, r7, pc}
+ 80076f6:	nop			@ (mov r8, r8)
+ 80076f8:	.word	0x2000499c
+ 80076fc:	.word	0x08005b8d
+ 8007700:	.word	0x080075a1
+ 8007704:	.word	0x08007509
+ 8007708:	.word	0x08000bb0
+ 800770c:	.word	0x08000c3a
+ 8007710:	.word	0x08000b92
+ 8007714:	.word	0x08000be2
+ 8007718:	.word	0x08000cc2
+ 800771c:	.word	0x08000ba0
+ 8007720:	.word	0x080012ac
+ 8007724:	.word	0x08001256
+ 8007728:	.word	0x0800122e
+ 800772c:	.word	0x0800121a
+ 8007730:	.word	0x080012d0
+
+08007624 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int>:
+ 8007624:	push	{r4, r5, r7, lr}
+ 8007626:	mov	r4, r0
+ 8007628:	ldr	r0, [pc, #128]	@ (80076ac <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x88>)
+ 800762a:	ldr	r1, [r0, #80]	@ 0x50
+ 800762c:	cmp	r1, #2
+ 800762e:	beq.n	8007638 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x14>
+ 8007630:	adds	r0, #80	@ 0x50
+ 8007632:	ldr	r1, [pc, #124]	@ (80076b0 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x8c>)
+ 8007634:	bl	8005900 <CallInitGlobalPossiblyLock>
+ 8007638:	cmp	r4, #5
+ 800763a:	bhi.n	800769e <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x7a>
+ 800763c:	add	r4, pc
+ 800763e:	ldrb	r4, [r4, #4]
+ 8007640:	lsls	r4, r4, #1
+ 8007642:	add	pc, r4
+ 8007644:	.word	0x14091e02
+ 8007648:	.short	0x2a04
+ 800764a:	movs	r4, #0
+ 800764c:	b.n	8007650 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x2c>
+ 800764e:	movs	r4, #4
+ 8007650:	movs	r1, #1
+ 8007652:	ldr	r5, [pc, #96]	@ (80076b4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x90>)
+ 8007654:	mov	r0, r4
+ 8007656:	b.n	800768a <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x66>
+ 8007658:	movs	r4, #2
+ 800765a:	movs	r1, #1
+ 800765c:	ldr	r5, [pc, #84]	@ (80076b4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x90>)
+ 800765e:	mov	r0, r4
+ 8007660:	blx	r5
+ 8007662:	mov	r0, r4
+ 8007664:	mov	r1, r4
+ 8007666:	bl	80075a0 <kfun:app#quiet(kotlin.Int;kotlin.Int){}>
+ 800766a:	movs	r1, #3
+ 800766c:	b.n	800767a <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x56>
+ 800766e:	movs	r4, #3
+ 8007670:	movs	r1, #1
+ 8007672:	ldr	r5, [pc, #68]	@ (80076b8 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x94>)
+ 8007674:	mov	r0, r4
+ 8007676:	blx	r5
+ 8007678:	movs	r1, #2
+ 800767a:	mov	r0, r4
+ 800767c:	blx	r5
+ 800767e:	movs	r1, #4
+ 8007680:	b.n	8007694 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x70>
+ 8007682:	movs	r4, #1
+ 8007684:	ldr	r5, [pc, #48]	@ (80076b8 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x94>)
+ 8007686:	mov	r0, r4
+ 8007688:	mov	r1, r4
+ 800768a:	blx	r5
+ 800768c:	movs	r1, #2
+ 800768e:	mov	r0, r4
+ 8007690:	blx	r5
+ 8007692:	movs	r1, #3
+ 8007694:	mov	r0, r4
+ 8007696:	blx	r5
+ 8007698:	b.n	80076a4 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x80>
+ 800769a:	movs	r0, #7
+ 800769c:	b.n	80076a0 <kfun:app#whenHandler(kotlin.Int){}kotlin.Int+0x7c>
+ 800769e:	movs	r0, #9
+ 80076a0:	bl	80074c0 <kfun:app#<set-next>(kotlin.Int){}>
+ 80076a4:	bl	8007498 <kfun:app#<get-next>(){}kotlin.Int>
+ 80076a8:	pop	{r4, r5, r7, pc}
+ 80076aa:	nop			@ (mov r8, r8)
+ 80076ac:	.word	0x2000499c
+ 80076b0:	.word	0x08005b8d
+ 80076b4:	.word	0x08007509
+ 80076b8:	.word	0x080075a1
+
+08000228 <c_select>:
+ 8000228:	push	{r4, r5, r7, lr}
+ 800022a:	mov	r4, r0
+ 800022c:	cmp	r0, #3
+ 800022e:	bgt.n	8000234 <c_select+0xc>
+ 8000230:	ldr	r5, [pc, #20]	@ (8000248 <c_select+0x20>)
+ 8000232:	b.n	8000236 <c_select+0xe>
+ 8000234:	ldr	r5, [pc, #12]	@ (8000244 <c_select+0x1c>)
+ 8000236:	mov	r0, r4
+ 8000238:	blx	r5
+ 800023a:	adds	r0, r4, #1
+ 800023c:	blx	r5
+ 800023e:	adds	r0, r4, #2
+ 8000240:	blx	r5
+ 8000242:	pop	{r4, r5, r7, pc}
+ 8000244:	.word	0x080001d1
+ 8000248:	.word	0x080001e1
