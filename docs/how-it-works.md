@@ -265,7 +265,8 @@ allocations included. A handler may read and store references and use the atomic
 handlers before the code runs. It takes the handlers from the vector table; `--callback` adds functions reached
 through a pointer, and `--boxing` also fails on every call outside the standard library that boxes an `Int`, `Long`,
 `Short` or `Byte`, in any code. It exits 0 when no handler reaches an allocation, 1 when one does (or `--boxing`
-finds a box), and 2 when the image cannot be read or has no handler. [examples/irq](../examples/irq) is a worked
+finds a box, or `--strict` a handler with a call through a pointer that it cannot follow), and 2 when the image
+cannot be read or has no handler. [examples/irq](../examples/irq) is a worked
 example, and [writing-kotlin.md](writing-kotlin.md#interrupt-handlers) has the rules and the Kotlin constructs that
 allocate where it is not obvious.
 

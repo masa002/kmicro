@@ -213,7 +213,10 @@ that one block calls three times or more in this way (`ldr r4, [pc, #68]`, then 
 built with `--size` and C built with `-Oz` alike (rule 17). A call through a pointer that comes from memory (a
 lambda, a virtual call, a C function pointer in a struct) cannot be followed: the report counts such calls for each
 handler (`note ... indirect call site(s) not followed: not proven clean`), and `--callback NAME` checks a function
-they reach.
+they reach. A handler with such a call passes the check unless `--strict` is given, for a build that must show
+that every way from every handler was read: then it fails (exit 1, with the line `--strict: 1 handler(s) with
+indirect calls not followed`), also when `--callback` names the functions the pointer reaches, since isr_check
+cannot see that the call reaches only those.
 
 isr_check does not report the exception that a function of the standard library throws: that of `digitToInt()` for
 a character that is no digit, of `nativeHeap.alloc` when the arena is full, of an index out of bounds. Such an

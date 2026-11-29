@@ -1,0 +1,2 @@
+2 interrupt handler(s) checked: no path to an allocation
+--strict: 0 handler(s) with indirect calls not followed
