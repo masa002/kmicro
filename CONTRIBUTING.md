@@ -32,7 +32,7 @@ Three suites, all on the host and QEMU; no hardware is needed.
 
   ```
   $ python tests/run_all.py selftest
-  PASS  selftest                     flash 120.7 KB  RAM 18.5 KB, isr_check, isr_check_boxing, insn_check
+  PASS  selftest                     flash 119.9 KB  RAM 18.5 KB, isr_check, isr_check_boxing, insn_check
   1 passed, 0 failed
   ```
 
@@ -46,7 +46,7 @@ Three suites, all on the host and QEMU; no hardware is needed.
   $ python tools/difftest.py d_strings
   kotlinc-native: compiling 1 file...
   single-core: 126 init-state loads made plain
-  SAME  d_strings  (1644 bytes, 30 lines, qemu exit 0)  flash 151.9 KB  RAM 18.5 KB  heap 16384: peak 16376 live 64
+  SAME  d_strings  (1644 bytes, 30 lines, qemu exit 0)  flash 151.1 KB  RAM 18.5 KB  heap 16384: peak 16376 live 64
   1 same, 0 different
   ```
 

@@ -81,16 +81,16 @@ do or measure. [Issue #149](https://github.com/masa002/kmicro/issues/149) has th
    the six runtime functions the standard library no longer calls. Those six are all of `runtime/dtoa/`, which
    goes with what serves only it: its scratch memory in `runtime/interop.c`, `km_dtoa_utf8` in `runtime/strings.c`,
    `tools/port_dtoa.py`, and its lines in qbuild, [porting.md](porting.md) and NOTICE.
-4. Every size in the documents is measured again. Programs are larger with 2.5: the selftest is 137.7 KB of flash
-   and 18.7 KB of RAM (2.4.21: 121.1 KB and 18.5 KB), `hello` 82.2 KB (72.0 KB). The standard library of 2.5
+4. Every size in the documents is measured again. Programs are larger with 2.5: the selftest is 134.9 KB of flash
+   and 18.7 KB of RAM (2.4.21: 119.9 KB and 18.5 KB), `hello` 80.2 KB (70.8 KB). The standard library of 2.5
    initialises a class's static state as the JVM does, the superclasses first, so more of its functions check an
    initialisation state (in `tests/diff/d_init.kt`, 463 checks where 2.4.21 has 122). One program of difftest,
-   `d_lang_2`, no longer fits the 256 KB of the STM32L431 (265.0 KB; 2.4.21: 230.1 KB) and needs its
+   `d_lang_2`, no longer fits the 256 KB of the STM32L431 (262.6 KB; 2.4.21: 229.5 KB) and needs its
    `// difftest: large` line; linked so, it gives the stock runtime's output.
 5. In 2.5 a function that uses such a class reads the state of its globals twice, the second time with a volatile
    load, which `retarget.py --single-core` leaves as it is. A trial that made it a plain load too passed the three
    tests it was run on (`selftest`, `hello`, `isr_init_window_tls`) and made their images larger, not smaller (the
-   selftest 139.0 KB instead of 137.7 KB), so it was not kept. What it does to speed was not measured.
+   selftest by 1.3 KB), so it was not kept. What it does to speed was not measured.
 
 **One supported version at a time (a proposal).** When 2.5.0 is released, kmicro changes from 2.4.21 to 2.5.0 in
 one minor release, and that release supports 2.5.0 only; the last release before it remains the one for 2.4.21. The
@@ -123,32 +123,32 @@ calling convention.
 | `cortex-m0` | ARMv6-M | none | `b-l475e-iot01a` (an STM32L475), a Cortex-M4F | the selftest | 113.5 KB | 18.5 KB |
 | `cortex-m0plus` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all; difftest | 113.5 KB | 18.5 KB |
 | `cortex-m1` | ARMv6-M | none | `b-l475e-iot01a`, a Cortex-M4F | the selftest | 113.5 KB | 18.5 KB |
-| `cortex-m3` | ARMv7-M | none | `mps2-an385`, a Cortex-M3 | run_all | 121.0 KB | 18.5 KB |
-| `cortex-m4` | ARMv7E-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all | 121.0 KB | 18.5 KB |
-| `cortex-m4f`, the default | ARMv7E-M | FPv4, single precision | `b-l475e-iot01a`, a Cortex-M4F | run_all, also under GC stress; difftest; an STM32L431 board | 120.7 KB | 18.5 KB |
+| `cortex-m3` | ARMv7-M | none | `mps2-an385`, a Cortex-M3 | run_all | 120.3 KB | 18.5 KB |
+| `cortex-m4` | ARMv7E-M | none | `b-l475e-iot01a`, a Cortex-M4F | run_all | 120.3 KB | 18.5 KB |
+| `cortex-m4f`, the default | ARMv7E-M | FPv4, single precision | `b-l475e-iot01a`, a Cortex-M4F | run_all, also under GC stress; difftest; an STM32L431 board | 119.9 KB | 18.5 KB |
 | `cortex-m7` | ARMv7E-M | FPv5, double precision | `mps2-an500`, a Cortex-M7 | run_all | 119.3 KB | 18.5 KB |
-| `cortex-m7-sp` | ARMv7E-M | FPv5, single precision | `mps2-an500`, a Cortex-M7 | the selftest | 120.2 KB | 18.5 KB |
+| `cortex-m7-sp` | ARMv7E-M | FPv5, single precision | `mps2-an500`, a Cortex-M7 | the selftest | 119.4 KB | 18.5 KB |
 | `cortex-m23` | ARMv8-M Baseline | none | `mps2-an505`, a Cortex-M33 | run_all | 113.1 KB | 18.5 KB |
-| `cortex-m33` | ARMv8-M Mainline | none | `mps2-an505`, a Cortex-M33 | run_all; difftest | 120.9 KB | 18.5 KB |
-| `cortex-m33f` | ARMv8-M Mainline | FPv5, single precision | `mps2-an505`, a Cortex-M33 | run_all | 120.6 KB | 18.5 KB |
+| `cortex-m33` | ARMv8-M Mainline | none | `mps2-an505`, a Cortex-M33 | run_all; difftest | 120.2 KB | 18.5 KB |
+| `cortex-m33f` | ARMv8-M Mainline | FPv5, single precision | `mps2-an505`, a Cortex-M33 | run_all | 119.8 KB | 18.5 KB |
 | `cortex-m55` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | run_all; difftest | 115.4 KB | 18.5 KB |
 | `cortex-m55-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 119.6 KB | 18.5 KB |
-| `cortex-m55-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 120.8 KB | 18.5 KB |
+| `cortex-m55-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 120.1 KB | 18.5 KB |
 | `cortex-m85` | ARMv8.1-M Mainline | FPv5, double precision; MVE | `mps3-an547`, a Cortex-M55 | the selftest | 117.1 KB | 18.5 KB |
 | `cortex-m85-nomve` | ARMv8.1-M Mainline | FPv5, double precision | `mps3-an547`, a Cortex-M55 | the selftest | 119.1 KB | 18.5 KB |
-| `cortex-m85-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 120.4 KB | 18.5 KB |
+| `cortex-m85-nofp` | ARMv8.1-M Mainline | none | `mps3-an547`, a Cortex-M55 | the selftest | 119.6 KB | 18.5 KB |
 | `cortex-a5` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 117.5 KB | 18.2 KB |
 | `cortex-a7` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | run_all, also under GC stress; difftest | 116.7 KB | 18.2 KB |
-| `cortex-a7-nofp` | ARMv7-A, built as Thumb-2 code | none | `virt`, a Cortex-A7 | run_all | 115.7 KB | 18.2 KB |
+| `cortex-a7-nofp` | ARMv7-A, built as Thumb-2 code | none | `virt`, a Cortex-A7 | run_all | 114.9 KB | 18.2 KB |
 | `cortex-a8` | ARMv7-A, built as Thumb-2 code | VFPv3 and NEON | `virt`, a Cortex-A7 | the selftest | 117.4 KB | 18.2 KB |
 | `cortex-a9` | ARMv7-A, built as Thumb-2 code | VFPv3-D16 | `virt`, a Cortex-A7 | the selftest | 116.1 KB | 18.2 KB |
 | `cortex-a15` | ARMv7-A, built as Thumb-2 code | VFPv4 and NEON | `virt`, a Cortex-A7 | the selftest | 115.2 KB | 18.2 KB |
-| `cortex-r5` | ARMv7-R, built as Thumb-2 code | none | `mps3-an536`, a Cortex-R52 | run_all | 116.7 KB | 18.2 KB |
+| `cortex-r5` | ARMv7-R, built as Thumb-2 code | none | `mps3-an536`, a Cortex-R52 | run_all | 115.9 KB | 18.2 KB |
 | `cortex-r5f` | ARMv7-R, built as Thumb-2 code | VFPv3-D16 | `mps3-an536`, a Cortex-R52 | the selftest | 115.7 KB | 18.2 KB |
 | `cortex-r52` | ARMv8-R, built as Thumb-2 code | FP-ARMv8 and NEON | `mps3-an536`, a Cortex-R52 | run_all, also under GC stress; difftest for 16 of its programs | 117.7 KB | 18.2 KB |
 | `arm1176jzf-s` | ARMv6KZ, built as ARM code | VFPv2 | `raspi0` (a Raspberry Pi Zero), an ARM1176JZF-S | run_all; difftest for 16 of its programs | 147.9 KB | 18.2 KB |
-| `arm926ej-s` | ARMv5TEJ, built as ARM code | none | `versatilepb` (an ARM Versatile/PB), an ARM926EJ-S | run_all; difftest for 16 of its programs | 152.3 KB | 18.2 KB |
-| `arm7tdmi` | ARMv4T, built as ARM code | none | `versatilepb` with a TI925T (`-cpu ti925t`), an ARMv4T core | run_all; difftest for 16 of its programs | 154.2 KB | 18.2 KB |
+| `arm926ej-s` | ARMv5TEJ, built as ARM code | none | `versatilepb` (an ARM Versatile/PB), an ARM926EJ-S | run_all; difftest for 16 of its programs | 151.4 KB | 18.2 KB |
+| `arm7tdmi` | ARMv4T, built as ARM code | none | `versatilepb` with a TI925T (`-cpu ti925t`), an ARMv4T core | run_all; difftest for 16 of its programs | 153.4 KB | 18.2 KB |
 
 - **run_all** means that `python tests/run_all.py --cpu CORE` passes: every test program and example, with the
   checks the tools make on the images. The three tests of the large-memory machine, `mps2-an386`, are skipped for a
