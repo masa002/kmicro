@@ -133,10 +133,14 @@ text = re.sub(r'"target-features"="[^"]*"', lambda m: FEATURES_ATTR, text)
 text = re.sub(r'^(attributes #\d+ = )\{ \}$', lambda m: m.group(1) + '{ "kmicro"="retargeted" }', text, flags=re.M)
 # Definitions with no attribute group at all (the cinterop bridges and wrappers that bridges.py copies) would carry
 # no cpu/features: the inliner then refuses to put a callee that has them (hw.c's one-instruction helpers) into them.
+# They may unwind, as in the compiler's module: a Kotlin exception thrown in Kotlin code that the C function calls (a
+# staticCFunction, a function with a C name) comes back through them. With nounwind the link would turn the invoke of
+# a bridge into a call and drop the compiler's handler, and the catch and finally around the C call would not run.
+# uwtable, as qbuild's -funwind-tables gives C code: unwind tables for the C code of a .def file and its headers.
 NOATTR = re.compile(r'^(define [^\n]*\))((?: !dbg ![0-9]+)?) \{$', re.M)
 if NOATTR.search(text):
     text = NOATTR.sub(r'\1 #9999\2 {', text)
-    text += f'\nattributes #9999 = {{ nounwind {CPU_ATTR} {FEATURES_ATTR} }}\n'
+    text += f'\nattributes #9999 = {{ uwtable {CPU_ATTR} {FEATURES_ATTR} }}\n'
 if '--hot' in args and '--size' not in args:
     sys.exit('retarget: --hot only applies with --size')
 if '--size' in args:  # optimize for size: LLVM's minsize/optsize on every Kotlin function (= clang -Oz)

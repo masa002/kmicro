@@ -38,6 +38,7 @@ typedef int32_t (*drv_cb_t)(int32_t);
 void drv_set_cb(drv_cb_t cb);                   /* the driver keeps a callback ... */
 int32_t drv_fire(int32_t v);                    /* ... and calls it later */
 void drv_sort(int32_t *v, int32_t n, int (*cmp)(const void *, const void *));       /* qsort with a comparator */
+int32_t drv_poll(int32_t n);                    /* C that calls Kotlin again: kt_on_sample(n) + 1 */
 
 int32_t sum_va(int32_t n, ...);                 /* varargs */
 

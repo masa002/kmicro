@@ -1,7 +1,8 @@
 /* Copyright 2026 the kmicro authors (NOTICE).
  * SPDX-License-Identifier: Apache-2.0 */
 /* The C side of the cinterop_shapes test: implements drv.h and checks every call shape of shapes.kt, calling the
- * Kotlin functions by their @CName names. Built with TEST_CALLBACK_THROWS, it runs a callback that throws instead. */
+ * Kotlin functions by their @CName names. Built with TEST_CALLBACK_THROWS or TEST_THROUGH_C, it runs instead Kotlin
+ * code whose exception comes back through C: from a callback, from a function that C calls by its C name. */
 #include "kmicro.h"
 #include <stdarg.h>
 #include <stdlib.h>
@@ -26,6 +27,13 @@ int32_t drv_fire(int32_t v) { return s_cb ? s_cb(v) : -1; }
 void drv_sort(int32_t *v, int32_t n, int (*cmp)(const void *, const void *))
 {
     qsort(v, (size_t)n, sizeof *v, cmp);
+}
+
+int32_t kt_on_sample(int32_t n);
+int32_t drv_poll(int32_t n)
+{
+    volatile int32_t sample = n;                /* the driver's own work */
+    return kt_on_sample(sample) + 1;
 }
 
 int32_t sum_va(int32_t n, ...)
@@ -57,6 +65,7 @@ int32_t kt_inline_asm(void);
 int32_t kt_inline_string(void);
 int32_t kt_inline_restrict(void);
 int32_t kt_callback_throws(void);
+int32_t kt_through_c(void);
 
 static int s_wrong;
 static void check(const char *what, int32_t v, int32_t want)
@@ -70,9 +79,14 @@ static void check(const char *what, int32_t v, int32_t want)
 int main(void)
 {
     kmicro_init();
-#if defined(TEST_CALLBACK_THROWS)              /* the case run_all builds with TEST_CALLBACK_THROWS: exit 98 */
+#if defined(TEST_CALLBACK_THROWS) || defined(TEST_THROUGH_C)  /* the cases of a Kotlin exception that crosses C */
+#if defined(TEST_CALLBACK_THROWS)
     check("callbackThrows() = ", kt_callback_throws(), -7);
-    return 1;
+#endif
+#if defined(TEST_THROUGH_C)
+    check("throughC() = ", kt_through_c(), -100);
+#endif
+    return s_wrong ? 1 : 0;
 #endif
     check("global() = ", kt_global(), 15);
     check("structReturn() = ", kt_struct_return(), 34);

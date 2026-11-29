@@ -145,10 +145,14 @@ arm-none-eabi-gcc cannot build the runtime: `eh.c` names two Kotlin functions by
 
 **Your own C code** goes through the same compiler and flags. A C function that a Kotlin exception can pass through
 needs `-fexceptions -funwind-tables` too: one that throws, as the runtime's array functions do, or C called from
-Kotlin that calls Kotlin again. When `runtime/types.c` alone is compiled without them, the out-of-bounds array
-store that the exceptions test catches ends the program with
+Kotlin that calls Kotlin again (a `staticCFunction`, a function with a C name). When `runtime/types.c` alone is
+compiled without them, the out-of-bounds array store that the exceptions test catches ends the program with
 `Uncaught Kotlin exception: kotlin.ArrayIndexOutOfBoundsException`. [support/hw.c](../support/hw.c), when the
-program uses [support/hw.h](../support/hw.h), is compiled the same way.
+program uses [support/hw.h](../support/hw.h), is compiled the same way, and kbuild compiles the C code of a `.def`
+file and of its headers' static inline functions with unwind tables. An exception from Kotlin code that C calls
+comes back through the C frames to the `catch` and `finally` of the Kotlin function that called C, and of every
+frame above it ([tests/cinterop_shapes](../tests/cinterop_shapes), the tests `cinterop_callback_throws` and
+`cinterop_through_c`).
 
 C compiled with arm-none-eabi-gcc links as ordinary objects (without `-flto`), if it does not name Kotlin symbols.
 Watch two differences where its types meet Kotlin's:
