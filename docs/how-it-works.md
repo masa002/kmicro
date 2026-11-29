@@ -312,14 +312,14 @@ python tools/symbolize.py build/exc/exc.elf exc.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: exc.elf  text 55236  data 80  bss 10556  stack 49152
+qbuild: exc.elf  text 54436  data 80  bss 10556  stack 49152
 exception checks failed mask = 0  OK   (gcs=6)
 now an uncaught one (expected to stop with a report):
 Uncaught Kotlin exception: PanelError: panel error -5
-    at 0x0800a07c  PanelError#<init>(kotlin.Int){}+0x1e4
-    at 0x08002b28  run_main+0x880
+    at 0x08009d54  PanelError#<init>(kotlin.Int){}+0x1e4
+    at 0x080027b0  run_main+0x880
         run_main (main.c:23)
-    at 0x08001a96  start_c+0xaa
+    at 0x0800171e  start_c+0xaa
         start_c (start.c:110)
 kmicro panic: uncaught Kotlin exception
 qemu: exit 98
@@ -342,18 +342,18 @@ python tools/symbolize.py build/exc/exc.elf exc.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: exc.elf  text 57332  data 80  bss 10556  stack 49152
+qbuild: exc.elf  text 56532  data 80  bss 10556  stack 49152
 exception checks failed mask = 0  OK   (gcs=6)
 now an uncaught one (expected to stop with a report):
 Uncaught Kotlin exception: PanelError: panel error -5
-    at 0x0800a738  PanelError#<init>(kotlin.Int){}+0x1c0
-    at 0x08002bb6  run_main+0x90e
+    at 0x0800a410  PanelError#<init>(kotlin.Int){}+0x1c0
+    at 0x0800283e  run_main+0x90e
         #check(kotlin.Int){} (exceptions.kt:8) [inlined]
         #deep(kotlin.Int;kotlin.Int){}kotlin.Int (exceptions.kt:9) [inlined]
         #uncaught(kotlin.Int){}kotlin.Int (exceptions.kt:42) [inlined]
         main (main.c:23) [inlined]
         run_main (start.c:94)
-    at 0x08001a96  start_c+0xaa
+    at 0x0800171e  start_c+0xaa
         start_c (start.c:110)
 kmicro panic: uncaught Kotlin exception
 qemu: exit 98
@@ -371,11 +371,11 @@ symbolize.py also reads the log on stdin (`python tools/symbolize.py build/exc/e
 addresses given as arguments:
 
 ```
-python tools/symbolize.py build/exc/exc.elf 0x08002bb6
+python tools/symbolize.py build/exc/exc.elf 0x0800283e
 ```
 
 ```
-0x08002bb6  run_main+0x90e
+0x0800283e  run_main+0x90e
         #check(kotlin.Int){} (exceptions.kt:8) [inlined]
         #deep(kotlin.Int;kotlin.Int){}kotlin.Int (exceptions.kt:9) [inlined]
         #uncaught(kotlin.Int){}kotlin.Int (exceptions.kt:42) [inlined]
@@ -412,21 +412,21 @@ python tools/symbolize.py build/trace/trace.elf trace.log
 symbolize.py prints the log with the names added:
 
 ```
-qbuild: trace.elf  text 53628  data 80  bss 18748  stack 40960
+qbuild: trace.elf  text 52828  data 80  bss 18748  stack 40960
 Uncaught Kotlin exception: kotlin.IllegalStateException: boot failed at sensor 3
-    at 0x08009cc8  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x90
-    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
-    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
-    at 0x0800230c  run_main+0x64
+    at 0x080099a0  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x90
+    at 0x08009940  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08009940  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x08001f94  run_main+0x64
         #main(){} (trace.kt:10) [inlined]
         main (kotlin_main.c:23) [inlined]
         run_main (start.c:94)
-    at 0x08001a96  start_c+0xaa
+    at 0x0800171e  start_c+0xaa
         start_c (start.c:110)
 Caused by: SensorMissing: sensor 3 not answering
-    at 0x08009c22  SensorMissing#<init>(kotlin.Int){}+0x1ea
-    at 0x08009cbe  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x86
-    at 0x08009c68  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
+    at 0x080098fa  SensorMissing#<init>(kotlin.Int){}+0x1ea
+    at 0x08009996  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x86
+    at 0x08009940  #probe(kotlin.Int;kotlin.Int){}kotlin.Int+0x30
     ... and 3 more common stack frames skipped
 kmicro panic: uncaught Kotlin exception
 qemu: exit 98
