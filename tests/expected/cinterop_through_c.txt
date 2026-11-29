@@ -1,0 +1,12 @@
+finally at depth 0
+finally at depth 1
+finally at depth 2
+a good sample: 11, locked 0
+finally at depth 0
+finally at depth 1
+finally at depth 2
+caught: bad sample -1
+after the bad sample: locked 0
+finally at depth 0
+an empty sample: -1, locked 0
+throughC() = -100  OK

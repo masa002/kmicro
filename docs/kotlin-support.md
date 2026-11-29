@@ -50,7 +50,7 @@ from the Cortex-M0 to the Cortex-M85, and what was checked on each.
 | reading a non-null property before it is initialised (null read) | partly | the host segfaults; on qemu-l475 kmicro stops with 'kmicro fault: null pointer access' (exit 99), not a catchable exception |
 | public function with a backtick name containing spaces | does not work | the C export of -p static fails, and kbuild names the cause; private/internal works |
 | assert() | not applicable | not evaluated without -ea, as in stock Kotlin/Native |
-| `@CName` | works | same type rules as `--c-api`: primitives, unsigned numbers and pointers |
+| `@CName` | works | same type rules as `--c-api`: primitives, unsigned numbers and pointers. An exception that leaves the function goes on through the C code that called it, to the Kotlin code that called that C code; stock Kotlin/Native's C export stops the program there |
 | unicode identifiers, long string constants | works | |
 | many top-level reference properties | works | more than `KM_GLOBALS` (160) needs `-D KM_GLOBALS=N` for the runtime; the panic names the macro |
 | **Exceptions** | | |
@@ -139,10 +139,10 @@ from the Cortex-M0 to the Cortex-M85, and what was checked on each.
 | nativeHeap alloc/free in any order | works | freed blocks are reused and merged with their neighbours |
 | native memory beyond `KM_INTEROP_BYTES` (1 KB) | partly | throws OutOfMemoryError; raise the arena with `-D KM_INTEROP_BYTES=N` |
 | structs by value (CValue, useContents, cValue{}) | works | [tests/cinterop_shapes](../tests/cinterop_shapes), structs of floats and doubles included, on cores with and without an FPU. Not on a core without an FPU: a struct of floats returned through a C function pointer that Kotlin calls; kbuild stops with a message |
-| staticCFunction callbacks | works | an exception thrown inside one does not reach a Kotlin try around the C call, as on stock: catch it in the callback |
+| staticCFunction callbacks | works | an exception thrown inside one comes back through C to a Kotlin try around the C call, as on stock ([tests/cinterop_shapes](../tests/cinterop_shapes)) |
 | header static inline functions, with loops, inline assembly or restrict pointers | works | |
 | StableRef | works | at most `KM_STABLE_REFS` (16) live at once, the Cleaners whose actions have not run included |
-| C calling Kotlin by plain names (--c-api) | works | the prototypes are checked against the Kotlin functions |
+| C calling Kotlin by plain names (--c-api) | works | the prototypes are checked against the Kotlin functions; an exception goes on through C as for `@CName` |
 | platform.posix | partly | the string functions, `snprintf` and `printf` work, and `printf` prints where `println` does ([tests/stdio](../tests/stdio)). They are newlib-nano's: `%d %i %u %x %X %o %c %s %ld %lu` with widths and flags work; `%f %e %g` print nothing unless the link has `_printf_float` (10 to 13 KB of flash, [porting.md](porting.md#the-link)); there is no `ll`, `hh` or `z` length, so `%lld` prints `ld` and every argument after it is read from the wrong place (a `%s` there faults): print a `Long` with `%s` and `toString()`. `errno` and `set_posix_errno` are newlib's errno, which the C functions set and `strerror` explains; the `E...` constants are glibc's numbers, which are newlib's from `EPERM` to `ERANGE` (1 to 34), from `ENOSTR` to `EPROTO` (60 to 71) and for `EOPNOTSUPP`, `EPFNOSUPPORT`, `ECONNRESET`, `ENOBUFS` and `ECONNREFUSED`, and not for the others (glibc's `EDEADLK`, 35, is newlib's `ENOMSG`). `usleep` and `sleep`, which newlib does not have, are the runtime's: they wait on the board clock `kmicro_time_ns`, which must go on where they are called ([porting.md](porting.md#the-link)), and `nanosleep` and `clock_gettime` are missing. `time` and `gettimeofday` give the board's wall clock (`kmicro_wall_time_ns`), -1 without it; the klib's other functions and structs with a `time_t` (`localtime`, `gmtime`, `ctime`, `difftime`, `struct timespec`) are glibc's, whose `time_t` has 32 bits, newlib's 64, and read or write the wrong bytes |
 | **Build and tools** | | |
 | a Kotlin-only program with `fun main()` | works | link [targets/common/kotlin_main.c](../targets/common/kotlin_main.c) as the C main |

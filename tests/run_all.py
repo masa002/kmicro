@@ -241,8 +241,11 @@ TESTS = [
     Test('cinterop_no_bridges', CINTEROP, ['tests/cinterop/main.c'], bridges=False, fails='link', exit=1),
     Test('cinterop_archive', CINTEROP, ['tests/qbuild/poke.c'], archive=True, fails='link', exit=1),
     Test('cinterop_shapes', SHAPES, ['tests/cinterop_shapes/drv.c']),
-    Test('cinterop_callback_throws', SHAPES, ['tests/cinterop_shapes/drv.c'], exit=98,
-         case={'TEST_CALLBACK_THROWS': 1}),
+    # a Kotlin exception that comes back through C: from a staticCFunction, from a function C calls by its @CName
+    Test('cinterop_callback_throws', SHAPES, ['tests/cinterop_shapes/drv.c'], case={'TEST_CALLBACK_THROWS': 1}),
+    Test('cinterop_through_c', SHAPES, ['tests/cinterop_shapes/drv.c'], case={'TEST_THROUGH_C': 1}),
+    Test('cinterop_throws_size', Kotlin('cinterop_shapes', SHAPES.srcs, dict(SHAPES.opts, size=True)),
+         ['tests/cinterop_shapes/drv.c'], case={'TEST_CALLBACK_THROWS': 1, 'TEST_THROUGH_C': 1}),
     Test('no_init', Kotlin('no_init', ['tests/no_init/local.kt']), ['tests/no_init/main.c'], exit=98),
     Test('stdio', Kotlin('stdio', ['tests/stdio/stdio.kt']), ['tests/stdio/main.c']),
     Test('stdio_float', Kotlin('stdio', ['tests/stdio/stdio.kt']), ['tests/stdio/main.c', 'tests/stdio/float.c'],

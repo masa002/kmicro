@@ -85,10 +85,54 @@ fun inlineRestrict(): Int = memScoped {
     copy_sum(dst, src, 4)
 }
 
-// An exception thrown inside a staticCFunction does not reach a Kotlin try around the C call that ran it: as on stock
-// Kotlin/Native, the program stops with the uncaught-exception report. (Catch it inside the callback instead.)
+// An exception thrown inside a staticCFunction comes back through the C code that ran it (drv_fire) to the Kotlin try
+// around the C call, as on stock Kotlin/Native.
 @CName("kt_callback_throws")
 fun callbackThrows(): Int {
     drv_set_cb(staticCFunction { x: Int -> if (x > 0) throw IllegalStateException("from callback $x"); x })
-    return try { drv_fire(1) } catch (e: IllegalStateException) { println("caught: ${e.message}"); -7 }
+    return try {
+        drv_fire(1)
+    } catch (e: IllegalStateException) {
+        println("caught: ${e.message}")
+        -7
+    } finally {
+        println("callbackThrows: finally")
+    }
+}
+
+// C that calls Kotlin again: drv_poll calls kt_on_sample by its C name, and an exception thrown there comes back
+// through drv_poll to the Kotlin function that called it. Its catch and finally run, and those of every frame above.
+@CName("kt_on_sample")
+fun onSample(n: Int): Int {
+    if (n < 0) throw IllegalStateException("bad sample $n")
+    if (n == 0) throw IllegalArgumentException("empty sample")
+    return n * 2
+}
+
+var locked = 0
+
+fun poll(depth: Int, n: Int): Int {                         // takes a lock at every level; the deepest calls C
+    locked++
+    try {
+        return if (depth == 0) drv_poll(n) else poll(depth - 1, n)
+    } catch (e: IllegalArgumentException) {
+        return -1
+    } finally {
+        locked--
+        println("finally at depth $depth")
+    }
+}
+
+@CName("kt_through_c")
+fun throughC(): Int {
+    println("a good sample: ${poll(2, 5)}, locked $locked")
+    val r = try {
+        poll(2, -1)
+    } catch (e: IllegalStateException) {                    // caught further up, after the finally of every level
+        println("caught: ${e.message}")
+        -100
+    }
+    println("after the bad sample: locked $locked")
+    println("an empty sample: ${poll(0, 0)}, locked $locked")      // caught by the function that called C
+    return r
 }

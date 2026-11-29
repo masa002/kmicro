@@ -188,8 +188,10 @@ python tools/kbuild.py build/app app.kt --def board.def -I include --c-api app.h
 
 kbuild then prints `bridges.o` next to `k.o`, and both are linked. [tests/cinterop](../tests/cinterop)
 and [tests/cinterop_shapes](../tests/cinterop_shapes) are complete examples. An exception thrown inside a
-`staticCFunction` does not reach a Kotlin `try` around the C call: the program stops with
-`Uncaught Kotlin exception: ...` (exit 98), as on stock Kotlin/Native, so catch it inside the callback.
+`staticCFunction` comes back through the C code that called it to a Kotlin `try` around the C call, as on stock
+Kotlin/Native; so does one thrown by a Kotlin function that C calls by its C name (below). The `catch` and `finally`
+of the Kotlin function that called C run, and those of every frame above it. The C code needs unwind tables
+([porting.md](porting.md#compiling-the-runtime)); kbuild gives them to the C code of the `.def` file and its headers.
 
 **C calls Kotlin** by symbol. A top-level function `fun gcChains(rounds: Int): Int` in package `selftest` is the
 symbol `kfun:selftest#gcChains(kotlin.Int){}kotlin.Int`. C can declare it with that name as an assembler label, or
@@ -208,6 +210,10 @@ implementation moves to Kotlin one module at a time.
   `NativePtr` can cross, with `Unit` or `Nothing` as the result type where there is none.
 - `@CName("name")` on a Kotlin function gives it a C name the same way, with the same rule; a string or an object
   parameter is an error.
+- An exception that leaves a Kotlin function called by its C name goes on through the C code: to the Kotlin code
+  that called that C code, or, when there is none, to the uncaught-exception report (exit 98). The C export of stock
+  Kotlin/Native puts an adapter there instead, which stops the program; kmicro gives the Kotlin function itself the
+  C name.
 - `--init-all NAME` generates `void NAME(void)`, which initialises the globals of the package and its sub-packages:
   file-level ones, objects and companions, `@ThreadLocal` ones included. It also creates the objects of the standard
   library that cinterop pointers and native memory, unsigned ranges, `Random` and `Duration` need

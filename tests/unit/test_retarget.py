@@ -398,6 +398,8 @@ class RetargetTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(set(re.findall(r'"target-(?:cpu|features)"="[^"]*"', text)), want)
         self.assertRegex(text, r'define void @bridge\(\) #9999 \{')       # a definition without attributes gets them
+        # and may unwind: a Kotlin exception comes back through a bridge from Kotlin code that C called
+        self.assertRegex(text, r'(?m)^attributes #9999 = \{ uwtable "target-cpu"="[^"]*" "target-features"="[^"]*" \}$')
         self.assertIn('target triple = "thumbv7em-unknown-none-eabihf"', text)
 
     def test_no_tls_and_single_core(self):
