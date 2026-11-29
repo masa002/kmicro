@@ -3,6 +3,112 @@
 What changed in each release of kmicro. [docs/roadmap.md](docs/roadmap.md#releases-and-versions) says how versions
 are numbered. The open problems are the [issues](https://github.com/masa002/kmicro/issues).
 
+## 0.3.1 (2026-11-29)
+
+The fixes of the three most serious problems that a check of the whole repository after 0.3.0 found (#387 to
+#474). Each gave a wrong program without a message: a Kotlin exception that came back through C skipped the `catch`
+and `finally` of the Kotlin function that had called C, isr_check passed an interrupt handler that allocates when the
+image was built with `kbuild --size`, and `Double` sums were one unit in the last place off for some operands on the
+cores without a double-precision FPU, the default Cortex-M4F among them. The other problems of that check are open
+([Known issues](#known-issues), below). The supported compiler is still Kotlin/Native 2.4.21.
+
+### What a build script or a board has to change
+
+- **Rebuild a firmware that calls C through cinterop** (#400). An exception thrown in a `staticCFunction` now
+  reaches a `try` around the C call that ran it, where the program stopped with `Uncaught Kotlin exception` (exit
+  98). One thrown by a Kotlin function that C calls by its C name (`@CName`, `--c-api`) now reaches the `catch` and
+  `finally` of the Kotlin function that called that C code, where it passed them. A program or a test that expected
+  the stop now goes on in the `catch`. An image grows by the landing pads of its calls of C functions that can
+  unwind (newlib's `printf`, `strtol` and `time`, the program's own C): by 0.1 to 0.6 KB in the tests on cortex-m4f.
+  A program whose C calls are all inline functions that cannot throw keeps its size.
+- **Rebuild a firmware for a core without a double-precision FPU that uses `Double`** (#453). On these 16 cores,
+  the default cortex-m4f among them, `Double` addition and subtraction and the conversions of `Int`, `UInt`, `Long`,
+  `ULong` and `Float` to `Double` are the runtime's ([runtime/dadd.c](runtime/dadd.c)), not libgcc's; a board that
+  compiles `runtime/*.c` gets the file without a change ([docs/porting.md](docs/porting.md#the-link)). A sum that
+  libgcc rounded the wrong way changes in its last bit. On QEMU a sum takes 72 instructions on cortex-m4f and
+  arm926ej-s, where libgcc's took 57 and 51, and 124 on cortex-m0plus (119); the conversions take fewer
+  (`Int.toDouble()` 11 instead of 27 on cortex-m4f). The functions take less flash than libgcc's: in a C program
+  that adds, subtracts and converts, 1.1 KB on cortex-m4f as before and 1.3 KB on cortex-m0plus, where they took 6.2
+  KB. On the Thumb-1 cores (M0, M0+, M1, M23) a NaN result has the bits it has on the other cores; only
+  `toRawBits()` and C code see them.
+- **isr_check fails more images** (#407). It follows a call through a register that holds the address of a function,
+  which a build for size (`kbuild --size`, C with `-Oz`) makes when one block calls a function three times or more.
+  An image built with `--size` alone now fails where a handler reaches an allocation that way, and `--boxing` lists
+  the boxes called that way. The new `--strict` also fails a handler that still has a call through a pointer that
+  isr_check cannot follow (a virtual call, a C function pointer), even when `--callback` names the functions it
+  reaches; without it the exit status is what it was.
+- Nothing changes in `runtime/kmicro.h`, in the options of kbuild and qbuild, or in the QEMU targets.
+
+### Fixed
+
+- **A Kotlin exception that came back out of a C call skipped the `catch` and `finally` of the Kotlin function that
+  made the call (#400).** retarget.py gave the cinterop bridges `nounwind`, and the link then dropped the compiler's
+  handler at the call. A lock, a `memScoped` block or a `use { }` around the call into C stayed as it was and the
+  program went on, or it ended with `Uncaught Kotlin exception` although a `catch` matched. The bridges may unwind
+  now (#476). The documents called the stop of a throwing `staticCFunction` the behaviour of stock Kotlin/Native;
+  stock catches it in the caller's `try`, as kmicro now does. Not changed: an exception that leaves a Kotlin function
+  called by its C name goes on through the C code, where the C export of stock Kotlin/Native stops the program
+  (#406 asks whether kmicro should stop there too).
+- **isr_check passed an allocating handler in an image built with `kbuild --size` (#407).** It counted the calls
+  through a register as indirect calls, printed a note and exited 0 with `no path to an allocation`, while the
+  program stopped with the allocation panic. It follows those calls now (#475), and `--strict` is new (#477).
+- **`Double` addition and subtraction could be one unit in the last place off (#453)** on the twelve cores whose
+  libgcc does them in its ARM and Thumb-2 assembly: arm7tdmi, arm926ej-s, cortex-a7-nofp, cortex-m3, cortex-m4,
+  cortex-m4f, cortex-m7-sp, cortex-m33, cortex-m33f, cortex-m55-nofp, cortex-m85-nofp and cortex-r5. For two operands
+  of opposite sign whose exponents differ by exactly 33, the larger a power of two or barely above, the sum was cut
+  towards minus infinity: `1024.0 - 1.2e-7`, `4294967296.0 - 0.6`, and newlib's `tanh` and `expm1` near 1. The cause
+  is libgcc's routine (`_arm_addsubdf3.o`, from `ieee754-df.S`), which a program of libgcc alone shows as well. The
+  runtime has its own routine now (#478). It was compared with the `double` arithmetic of a PC on 5.6 billion
+  results, with no difference.
+- **Documentation:** the sizes, sample outputs and counts that the documents quote are measured again (#479). The
+  selftest is 0.7 to 0.9 KB smaller on the twelve cores above.
+
+### Tests and CI
+
+- New run_all tests: `cinterop_through_c` and `cinterop_throws_size` (an exception through C, also with `--size`),
+  `isr_size_alloc` (a handler built with `--size` that allocates: isr_check and `--boxing` must fail it),
+  `double_add` (the sums of #453) and `double_sweep` (448,100 sums, differences and conversions of every kind,
+  against the results of a PC, which the cores with a double-precision FPU give as well). `cinterop_callback_throws`
+  expects the `catch` now. The irq example is also checked with `isr_check --strict`.
+- New difftest program: `d_double_add`. New tool tests: the calls through a register in real listings of cortex-m4f
+  and cortex-m0plus code, the names that `runtime/dadd.c` defines against the libgcc of each core, and the
+  attributes that retarget.py gives the bridges.
+
+### Tested with
+
+- Kotlin/Native 2.4.21 with the LLVM 21 it downloads, xPack GNU Arm Embedded GCC 15.2.1-1.1, xPack QEMU Arm 9.2.4-1
+  ([toolchain/versions.txt](toolchain/versions.txt)); Python 3.10 (the unit tests) and 3.12 in CI.
+- Hosts: Windows and Linux x64, both in CI. macOS is untested.
+- Cores: as for 0.3.0. run_all passes in CI for cortex-m0plus, cortex-m3, cortex-m4, cortex-m4f, cortex-m7,
+  cortex-m23, cortex-m33, cortex-m33f, cortex-m55, cortex-a7, cortex-r52, arm926ej-s, arm1176jzf-s and arm7tdmi on
+  QEMU ([docs/roadmap.md](docs/roadmap.md#targets)).
+- Suites: 116 run_all tests, on the default core also with a collection at every allocation; 52 difftest programs,
+  the same way, and once a week for cortex-m0plus, cortex-m33 and cortex-m55; 317 tool tests.
+- In the run of CI started by hand on main with the code of this release (run 46235186959, at dd75a1b), every job
+  passed: arm1176jzf-s and arm7tdmi, difftest with 52 programs the same as stock in each of its five runs, and the
+  job for the newest Kotlin release, 2.5.0-RC2, with run_all 115 passed and 1 skipped, as with 2.4.21.
+
+### Known issues
+
+- The board times in the README are from a runtime older than 0.1.0; the run has not been repeated (#111).
+- Kotlin 2.5 is not supported yet (#149).
+- The other 85 problems that the check after 0.3.0 filed (#387 to #474) are open. These can give a wrong result, a
+  hang or a missing report without a message:
+  - `toDouble()` of text just below the smallest normal `Double` gives a wrong neighbour (#431).
+  - cinterop: kbuild reads the headers of a `.def` file with the predefined macros of the ARM1176 on Linux, whatever
+    the core, so a struct under `#if __ARM_ARCH` can differ from the C code's (#441); on a core without an FPU, a
+    header inline function that returns a struct of floats and is passed to C as a callback gives a wrong result
+    (#449); the `time_t` functions of `platform.posix` read the wrong bytes (#403); `--c-api` accepts some prototypes
+    that do not match (#446, #450).
+  - `exit()`, `abort()` and a failed `assert()` hang (#401); newlib's `malloc` never fails and hands out the
+    memory of the running stack (#390); on a nearly full heap an uncaught exception is not reported (#461); the
+    periodic interrupt of the raspi0 target stops for 71 minutes after one late tick (#452).
+  - isr_check still passes some handlers that allocate or stop: one that runs a collection (#408), calls through a
+    linker thunk (#412) or an interface (#414), the first use of globals (#418), and an ARM926EJ-S image checked
+    without `KMICRO_CPU` (#409). frames.py misses an `alloca` aligned above 8 bytes (#411).
+
+  The others are tests that do not notice a break, document fixes and design questions.
+
 ## 0.3.0 (2026-11-28)
 
 kmicro builds for the ARMv8.1-M cores (Cortex-M55 and M85) and, for the first time, for cores outside the M
