@@ -1,0 +1,5 @@
+ALLOC  kfun:isr#sysTickHandler(){}: kfun:isr#sysTickHandler(){} -> kfun:isr#record(kotlin.Int;kotlin.Int){} -> AllocInstance
+LAZY   kfun:isr#sysTickHandler(){}: kfun:isr#sysTickHandler(){} -> {*}
+2 interrupt handler(s) checked: 1 path(s) to an allocation
+BOX    kfun:isr#keep(kotlin.Int;kotlin.Int;kotlin.Int){}kotlin.Int -> kfun:kotlin#<Int-box>(kotlin.Int){}kotlin.Any
+--boxing: 1 boxing call(s) outside the standard library

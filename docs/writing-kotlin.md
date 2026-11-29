@@ -207,6 +207,14 @@ first function. It also takes
 every entry of a section `.irq_handlers` (`--handlers SECTION` for another name) as a handler: a plain table of
 handler addresses, for start code that calls its handlers through one and has no Cortex-M vector table.
 
+isr_check follows direct calls, and a call through a register that holds the address of a function which the
+calling function loads itself, from its literal pool or with `movw` and `movt`: code built for size calls a function
+that one block calls three times or more in this way (`ldr r4, [pc, #68]`, then `blx r4` for each call), Kotlin
+built with `--size` and C built with `-Oz` alike (rule 17). A call through a pointer that comes from memory (a
+lambda, a virtual call, a C function pointer in a struct) cannot be followed: the report counts such calls for each
+handler (`note ... indirect call site(s) not followed: not proven clean`), and `--callback NAME` checks a function
+they reach.
+
 isr_check does not report the exception that a function of the standard library throws: that of `digitToInt()` for
 a character that is no digit, of `nativeHeap.alloc` when the arena is full, of an index out of bounds. Such an
 exception is created only when the program has a bug, and inside a handler it cannot be created: the program stops
@@ -327,7 +335,9 @@ Allocations hide in these places:
     (interrupt handlers and the code they call). The regex matches the symbol as Kotlin/Native writes it
     (`kfun:app#sysTickHandler(){}`), so `^` and `$` work. kbuild stops when it matches nothing or is not a valid
     regular expression; otherwise it prints how many functions keep full speed, such as
-    `size: minsize everywhere except 1 hot functions`.
+    `size: minsize everywhere except 1 hot functions`. isr_check checks a build with `--size` alone as it checks one
+    for speed: a function built for size calls a function that it calls three times or more in one block through a
+    register, and isr_check follows those calls as it follows `bl` ([interrupt handlers](#interrupt-handlers)).
 
 ## Size
 
