@@ -3,8 +3,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which runtime functions the Kotlin/Native stdlib needs, and which of them kmicro does not provide.
 
-    python tools/missing_natives.py [-v] [--check] [--ir FILE.ll ...]
-
 The stdlib's natives are its @GCUnsafeCall/@SymbolName declarations, read from the sources archive that ships with
 Kotlin/Native (sources/kotlin-stdlib-native-sources.zip). What kmicro defines comes from compiling runtime/ to LLVM
 IR. Each stdlib native is one of:
@@ -21,10 +19,8 @@ treats a call through a mismatched signature as undefined behaviour. A declared 
 newlib/libgcc defines is listed like a missing native. The cinterop bridges of a program (..._knbridgeN,
 ..._kncfunN) are not looked at: kbuild compiles them into the program's bridges.o. A file that declares no function is
 an error: a compiled Kotlin program always declares runtime functions, so such a file is empty, cut or not LLVM IR.
-
-    -v       list the implemented and Objective-C natives too
-    --check  exit 1 when a native is missing or a signature differs
 """
+import argparse
 import glob
 import re
 import subprocess
@@ -162,16 +158,19 @@ def fmt(sig):
 
 
 def main():
-    args = sys.argv[1:]
-    verbose, check = '-v' in args, '--check' in args
+    ap = argparse.ArgumentParser(prog='python tools/missing_natives.py', description=__doc__, allow_abbrev=False,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('-v', action='store_true', help='list the implemented and Objective-C natives too')
+    ap.add_argument('--check', action='store_true', help='exit 1 when a native is missing or a signature differs')
+    ap.add_argument('--ir', metavar='FILE.ll', action='extend', nargs='+', default=[],
+                    help='also check the functions declared by these LLVM IR files')
+    args = ap.parse_args()
     irs = []
-    for a in (a for a in args if not a.startswith('-')):
+    for a in args.ir:
         hits = sorted(glob.glob(a)) if re.search(r'[*?[]', a) else [a]   # PowerShell and cmd leave wildcards to us
         if not hits or not all(Path(h).is_file() for h in hits):
             sys.exit(f'missing_natives: no IR file {a}')
         irs += [Path(h) for h in hits]
-    if [a for a in args if a.startswith('-') and a not in ('-v', '--check', '--ir')] or (irs and '--ir' not in args):
-        sys.exit(__doc__)
     declared = declared_functions(irs)
     natives = stdlib_natives()
     with tempfile.TemporaryDirectory() as tmp:
@@ -192,7 +191,7 @@ def main():
     for group, title in (('missing', 'missing (a board link that needs one fails)'),
                          ('unsupported', 'unsupported (runtime/unsupported.c: stops with the Kotlin API name)'),
                          ('Objective-C', 'Objective-C interop (Apple targets only)'), ('implemented', 'implemented')):
-        if groups[group] and (verbose or group in ('missing', 'unsupported')):
+        if groups[group] and (args.v or group in ('missing', 'unsupported')):
             print(f'\n{title}:')
             for name in groups[group]:
                 file, api = natives[name][0]
@@ -211,7 +210,7 @@ def main():
         for name in absent:
             print(f'  {name}: not defined')
         bad += len(mismatch) + len(absent)
-    sys.exit(1 if check and bad else 0)
+    sys.exit(1 if args.check and bad else 0)
 
 
 if __name__ == '__main__':

@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Port the Kotlin/Native copy of the Apache Harmony floating-point conversion code to kmicro (runtime/dtoa).
 
-usage: python tools/port_dtoa.py [DIR]          (default: runtime/dtoa)
-
 A one-time porting script, kept to document the port and to repeat it. runtime/dtoa holds its result: the files of
 kotlin-native/runtime/src/main/cpp/dtoa at Kotlin/Native 2.4.21, of which it changes three. Run on fresh copies of
 those upstream files, it reproduces runtime/dtoa (with LF line endings); a file it has already ported is left alone.
@@ -16,12 +14,12 @@ Every replacement is literal and checked:
                                 runtime never takes, would free the blocks of the round before a second time)
     cbigint.h                   #include "../Types.h" is replaced by #include "km_dtoa_shim.h"
 
-Each changed file gets a notice below its license header that says what changed.
+Each changed file gets a notice below its license header that says what changed. All three files must be present
+before any is changed.
 """
+import argparse
 import sys
 from pathlib import Path
-
-D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / 'runtime/dtoa'
 
 LICENSE_END = ' *  limitations under the License.\n */\n'
 
@@ -91,10 +89,25 @@ def port_cbigint(s, name):
     return add_notice(s, NOTICE_CBIGINT, name)
 
 
-for name, port in [('dblparse.cpp', port_parser), ('fltparse.cpp', port_parser), ('cbigint.h', port_cbigint)]:
-    p = D / name
-    s = p.read_text(encoding='utf-8')
-    if 'km_dtoa_shim.h' in s:
-        continue
-    p.write_text(port(s, name), encoding='utf-8', newline='\n')
-    print('ported', name)
+def main():
+    ap = argparse.ArgumentParser(prog='python tools/port_dtoa.py', description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('directory', metavar='DIR', nargs='?', type=Path,
+                    default=Path(__file__).resolve().parent.parent / 'runtime/dtoa',
+                    help='folder holding the three files (default: runtime/dtoa)')
+    directory = ap.parse_args().directory
+    files = [('dblparse.cpp', port_parser), ('fltparse.cpp', port_parser), ('cbigint.h', port_cbigint)]
+    for name, _ in files:
+        if not (directory / name).is_file():
+            sys.exit(f'port_dtoa: no {name} in {directory}')
+    for name, port in files:
+        p = directory / name
+        s = p.read_text(encoding='utf-8')
+        if 'km_dtoa_shim.h' in s:
+            continue
+        p.write_text(port(s, name), encoding='utf-8', newline='\n')
+        print('ported', name)
+
+
+if __name__ == '__main__':
+    main()
